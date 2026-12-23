@@ -8,12 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -23,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,8 +49,13 @@ fun MangaSwitchRow(
         modifier =
             modifier
                 .fillMaxWidth()
-                .mangaClickable(press) { onCheckedChange(!checked) }
-                .mangaPressNudge(press)
+                .toggleable(
+                    value = checked,
+                    interactionSource = press.interactionSource,
+                    indication = null,
+                    role = Role.Switch,
+                    onValueChange = onCheckedChange,
+                ).mangaPressNudge(press)
                 .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -64,21 +72,22 @@ fun MangaSwitchRow(
             if (description != null) {
                 Text(
                     text = description,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
+                    color = QuizColors.inkMuted,
                     fontFamily = family,
                     fontSize = (12f * scale).sp,
                     lineHeight = (16f * scale).sp,
                 )
             }
         }
-        MangaSwitch(checked = checked, onCheckedChange = onCheckedChange)
+        Spacer(Modifier.width(12.dp))
+        MangaSwitch(checked = checked)
     }
 }
 
+/** Just the picture of a switch; the row around it is the control. */
 @Composable
-fun MangaSwitch(
+private fun MangaSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tint = LocalModeTint.current
@@ -90,15 +99,13 @@ fun MangaSwitch(
         animationSpec = spring(stiffness = if (a11y.reduceMotion) Spring.StiffnessHigh * 4 else Spring.StiffnessMedium),
         label = "switch-knob",
     )
-    val press = rememberMangaPressState()
     Box(
         modifier =
             modifier
                 .size(width = 48.dp, height = 28.dp)
                 .clip(trackShape)
                 .background(if (checked) tint else QuizColors.switchOffTrack)
-                .border(QuizStrokes.regular, QuizColors.ink, trackShape)
-                .mangaClickable(press) { onCheckedChange(!checked) },
+                .border(QuizStrokes.regular, QuizColors.ink, trackShape),
     ) {
         Box(
             modifier =

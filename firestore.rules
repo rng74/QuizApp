@@ -18,9 +18,10 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 24
         && request.resource.data.mode is string
         && request.resource.data.mode.size() <= 16
+        && request.resource.data.updatedAt == request.time
         && request.resource.data.score is int
         && request.resource.data.score >= 0
-        && request.resource.data.score <= 100000
+        && request.resource.data.score <= 300 // 30 questions, up to 10 points each
         && (
              !exists(/databases/$(database)/documents/leaderboard/$(uid))
              || request.resource.data.score >= resource.data.score
@@ -41,9 +42,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['name', 'score', 'updatedAt'])
         && request.resource.data.name is string
         && request.resource.data.name.size() <= 24
+        && request.resource.data.updatedAt == request.time
         && request.resource.data.score is int
         && request.resource.data.score >= 0
-        && request.resource.data.score <= 100000
+        && request.resource.data.score <= 300 // 30 questions, up to 10 points each
         && (
              !exists(/databases/$(database)/documents/leaderboards/$(mode)/scores/$(uid))
              || request.resource.data.score >= resource.data.score
@@ -62,9 +64,10 @@ service cloud.firestore {
       allow create, update: if request.auth != null
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['score', 'correct', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
         && request.resource.data.score is int
         && request.resource.data.score >= 0
-        && request.resource.data.score <= 100000
+        && request.resource.data.score <= 100 // 5 tracks, up to 20 points each
         && request.resource.data.correct is bool
         && (
              !exists(/databases/$(database)/documents/daily/$(day)/attempts/$(uid))
@@ -78,7 +81,8 @@ service cloud.firestore {
     // creates the room, the guest claims the empty slot, and each side writes only its own
     // score exactly once. Track is seed-deterministic client-side (nothing sensitive stored).
     match /duels/{code} {
-      allow read: if request.auth != null;
+      // Only by code: listing would let anyone find and take over open rooms.
+      allow get: if request.auth != null;
 
       // Host creates the room owning the doc; both score slots start empty.
       allow create: if request.auth != null
@@ -108,7 +112,7 @@ service cloud.firestore {
             && !('hostScore' in resource.data)
             && request.resource.data.hostScore is int
             && request.resource.data.hostScore >= 0
-            && request.resource.data.hostScore <= 100000
+            && request.resource.data.hostScore <= 100 // 10 questions, up to 10 points each
           )
           // (c) Guest writes its own score, once.
           || (
@@ -117,7 +121,7 @@ service cloud.firestore {
             && !('guestScore' in resource.data)
             && request.resource.data.guestScore is int
             && request.resource.data.guestScore >= 0
-            && request.resource.data.guestScore <= 100000
+            && request.resource.data.guestScore <= 100 // 10 questions, up to 10 points each
           )
         );
 

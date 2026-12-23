@@ -18,6 +18,12 @@ interface FriendDao {
     @Query("SELECT * FROM friend ORDER BY addedAt DESC")
     suspend fun all(): List<FriendEntity>
 
+    @Query("UPDATE friend SET name = :name WHERE uid = :uid")
+    suspend fun rename(
+        uid: String,
+        name: String,
+    )
+
     @Query("DELETE FROM friend WHERE uid = :uid")
     suspend fun delete(uid: String)
 }

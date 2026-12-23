@@ -11,12 +11,14 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kz.yers.quiz.model.DEFAULT_PLAYER_NAME
 
 private val Context.userPrefsDataStore: DataStore<Preferences> by preferencesDataStore(name = "user_prefs")
 
 class UserPrefs(private val context: Context) {
     private object Keys {
         val USER_NAME = stringPreferencesKey("userName")
+        val NAME_ASKED = booleanPreferencesKey("nameAsked")
         val CURRENT_STREAK_DAYS = intPreferencesKey("currentStreakDays")
         val LAST_PLAYED_EPOCH_DAY = longPreferencesKey("lastPlayedEpochDay")
         val TUTORIAL_COMPLETED = booleanPreferencesKey("tutorialCompleted")
@@ -38,7 +40,10 @@ class UserPrefs(private val context: Context) {
     private val starterReveal = 2
     private val starterSkip = 1
 
-    val userName: Flow<String> = context.userPrefsDataStore.data.map { it[Keys.USER_NAME] ?: "Игрок" }
+    val userName: Flow<String> = context.userPrefsDataStore.data.map { it[Keys.USER_NAME] ?: DEFAULT_PLAYER_NAME }
+
+    /** The player has set a name or turned the one-time prompt down. */
+    val nameAsked: Flow<Boolean> = context.userPrefsDataStore.data.map { it[Keys.NAME_ASKED] ?: false }
 
     val currentStreakDays: Flow<Int> = context.userPrefsDataStore.data.map { it[Keys.CURRENT_STREAK_DAYS] ?: 0 }
 
@@ -68,6 +73,10 @@ class UserPrefs(private val context: Context) {
 
     suspend fun setUserName(value: String) {
         context.userPrefsDataStore.edit { it[Keys.USER_NAME] = value }
+    }
+
+    suspend fun setNameAsked(value: Boolean) {
+        context.userPrefsDataStore.edit { it[Keys.NAME_ASKED] = value }
     }
 
     suspend fun setStreak(

@@ -2,6 +2,8 @@ package kz.yers.quiz.data.ads
 
 import android.app.Activity
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.edit
 import com.yandex.mobile.ads.common.AdError
@@ -36,7 +38,8 @@ class AdsManager(
 ) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("ads_prefs", Context.MODE_PRIVATE)
-    private val policy = InterstitialPolicy()
+    private val policy = InterstitialPolicy(runsSinceLast = prefs.getInt(KEY_RUNS_SINCE_AD, 0))
+    private val handler = Handler(Looper.getMainLooper())
 
     private var initialized = false
     private var rewardedLoader: RewardedAdLoader? = null
@@ -47,8 +50,75 @@ class AdsManager(
     private var interstitialLoading = false
     private var interstitialShowing = false
 
-    /** Callback for a rewarded request that arrived before an ad was ready. */
-    private var pendingRewardedShow: (() -> Unit)? = null
+    /** A rewarded request that arrived before an ad was ready; told whether it is now. */
+    private var pendingRewardedShow: ((loaded: RewardedAd?) -> Unit)? = null
+    private val rewardedWaitTimeout = Runnable { resolvePendingRewarded(null) }
+
+    /** Receives the outcome of the rewarded ad. Outlives a recreated Activity's first caller. */
+    private var rewardedCallback: ((RewardedResult) -> Unit)? = null
+
+    /** From the moment a rewarded ad is asked to open until it is over. */
+    var rewardedShowing = false
+        private set
+
+    /** Closes out an ad that was shown but whose "dismissed" callback hasn't arrived. */
+    private var finishShownAd: (() -> Unit)? = null
+
+    private var hostResumed = false
+    private val rewardedRetry = LoadRetry { loadRewarded() }
+    private val interstitialRetry = LoadRetry { loadInterstitial() }
+
+    /** Reloads after failures with a growing pause, and only while the app is on screen. */
+    private inner class LoadRetry(private val load: () -> Unit) {
+        private var failures = 0
+        private var scheduled = false
+        private val fire =
+            Runnable {
+                scheduled = false
+                if (hostResumed) load()
+            }
+
+        fun onFailed(
+            format: String,
+            error: AdRequestError,
+        ) {
+            failures += 1
+            // One event per streak of failures, or retries would drown everything else.
+            if (failures == 1) logLoadFailure(format, error)
+            handler.removeCallbacks(fire)
+            handler.postDelayed(fire, adRetryDelayMs(failures))
+            scheduled = true
+        }
+
+        fun onLoaded() {
+            failures = 0
+            scheduled = false
+            handler.removeCallbacks(fire)
+        }
+
+        /** Loads now unless a retry is already waiting for its turn. */
+        fun loadIfDue() {
+            if (!scheduled) load()
+        }
+    }
+
+    /** A rewarded ad is loaded, so a reward can be promised to the player. */
+    val isRewardedReady: Boolean get() = rewarded != null
+
+    fun onHostResumed() {
+        hostResumed = true
+        rewardedRetry.loadIfDue()
+        interstitialRetry.loadIfDue()
+        // The game is back on screen, so the ad is gone. Normally its callback has fired by now;
+        // if the SDK lost it, don't leave the player stuck behind it.
+        finishShownAd?.let { finish ->
+            handler.postDelayed({ if (hostResumed && finishShownAd === finish) finish() }, LOST_CALLBACK_MS)
+        }
+    }
+
+    fun onHostPaused() {
+        hostResumed = false
+    }
 
     private var launchCount: Int = prefs.getInt(KEY_LAUNCHES, 0)
 
@@ -86,19 +156,14 @@ class AdsManager(
                 override fun onAdLoaded(rewarded: RewardedAd) {
                     rewardedLoading = false
                     this@AdsManager.rewarded = rewarded
-                    pendingRewardedShow?.let {
-                        pendingRewardedShow = null
-                        it()
-                    }
+                    rewardedRetry.onLoaded()
+                    resolvePendingRewarded(rewarded)
                 }
 
                 override fun onAdFailedToLoad(error: AdRequestError) {
                     rewardedLoading = false
-                    logLoadFailure("rewarded", error)
-                    pendingRewardedShow?.let {
-                        pendingRewardedShow = null
-                        it()
-                    }
+                    rewardedRetry.onFailed("rewarded", error)
+                    resolvePendingRewarded(null)
                 }
             },
         )
@@ -108,51 +173,81 @@ class AdsManager(
 
     /**
      * Shows a rewarded ad; [onResult] is invoked exactly once. If nothing is preloaded yet,
-     * waits for the in-flight load (the caller shows a spinner meanwhile).
+     * waits a few seconds for the load (the caller shows a spinner meanwhile). If an ad is already
+     * on screen — the Activity was recreated under it — the new caller just takes over its result.
      */
     fun showRewarded(
         activity: Activity,
+        placement: String,
         onResult: (RewardedResult) -> Unit,
     ) {
+        rewardedCallback = onResult
+        if (rewardedShowing) return
         val ad = rewarded
         if (ad == null) {
             if (!initialized || rewardedLoader == null) {
-                onResult(RewardedResult.UNAVAILABLE)
+                deliverRewarded(RewardedResult.UNAVAILABLE)
                 return
             }
-            pendingRewardedShow = {
-                val loaded = rewarded
-                if (loaded == null) onResult(RewardedResult.UNAVAILABLE) else present(activity, loaded, onResult)
+            pendingRewardedShow = { loaded ->
+                if (loaded == null) {
+                    deliverRewarded(RewardedResult.UNAVAILABLE)
+                } else {
+                    present(activity, placement, loaded)
+                }
             }
+            handler.postDelayed(rewardedWaitTimeout, REWARDED_WAIT_MS)
             loadRewarded()
             return
         }
-        present(activity, ad, onResult)
+        present(activity, placement, ad)
+    }
+
+    private fun resolvePendingRewarded(loaded: RewardedAd?) {
+        handler.removeCallbacks(rewardedWaitTimeout)
+        val pending = pendingRewardedShow ?: return
+        pendingRewardedShow = null
+        pending(loaded)
+    }
+
+    private fun deliverRewarded(result: RewardedResult) {
+        val callback = rewardedCallback
+        rewardedCallback = null
+        callback?.invoke(result)
     }
 
     /** Drops a waiting [showRewarded] request (e.g. the screen went away). */
     fun cancelPendingRewarded() {
+        handler.removeCallbacks(rewardedWaitTimeout)
         pendingRewardedShow = null
+        if (!rewardedShowing) rewardedCallback = null
     }
 
     private fun present(
         activity: Activity,
+        placement: String,
         ad: RewardedAd,
-        onResult: (RewardedResult) -> Unit,
     ) {
         rewarded = null
+        rewardedShowing = true
         var earned = false
-        var delivered = false
+        var shown = false
+        var finished = false
         val finish = { value: RewardedResult ->
-            if (!delivered) {
-                delivered = true
-                onResult(value)
+            if (!finished) {
+                finished = true
+                rewardedShowing = false
+                finishShownAd = null
+                deliverRewarded(value)
+                rewardedRetry.loadIfDue()
             }
-            loadRewarded()
         }
+        val finishByReward = { finish(if (earned) RewardedResult.EARNED else RewardedResult.CLOSED_EARLY) }
         ad.setAdEventListener(
             object : RewardedAdEventListener {
                 override fun onAdShown() {
+                    shown = true
+                    if (!finished) finishShownAd = finishByReward
                     policy.onRewardedShown(SystemClock.elapsedRealtime())
                 }
 
@@ -161,13 +256,13 @@ class AdsManager(
                 }
 
                 override fun onAdDismissed() {
-                    finish(if (earned) RewardedResult.EARNED else RewardedResult.CLOSED_EARLY)
+                    finishByReward()
                 }
 
                 override fun onAdClicked() = Unit
 
                 override fun onAdImpression(impressionData: ImpressionData?) {
-                    analytics.log(Events.AD_IMPRESSION, Params.AD_FORMAT to "rewarded")
+                    logImpression("rewarded", placement, impressionData)
                 }
 
                 override fun onRewarded(reward: Reward) {
@@ -176,6 +271,12 @@ class AdsManager(
             },
         )
         ad.show(activity)
+        handler.postDelayed({
+            // Not resumed: something did open over the game, so wait until the player is back.
+            if (!shown && !finished) {
+                if (hostResumed) finish(RewardedResult.UNAVAILABLE) else finishShownAd = finishByReward
+            }
+        }, SHOW_TIMEOUT_MS)
     }
 
     // endregion
@@ -192,11 +293,12 @@ class AdsManager(
                 override fun onAdLoaded(interstitialAd: InterstitialAd) {
                     interstitialLoading = false
                     interstitial = interstitialAd
+                    interstitialRetry.onLoaded()
                 }
 
                 override fun onAdFailedToLoad(error: AdRequestError) {
                     interstitialLoading = false
-                    logLoadFailure("interstitial", error)
+                    interstitialRetry.onFailed("interstitial", error)
                 }
             },
         )
@@ -205,6 +307,7 @@ class AdsManager(
     /** Solo run finished — counts toward the interstitial cadence. */
     fun onRunFinished() {
         policy.onRunFinished()
+        saveRunsSinceAd()
     }
 
     /**
@@ -221,25 +324,30 @@ class AdsManager(
         val now = SystemClock.elapsedRealtime()
         val ad = interstitial
         if (ad == null || !policy.shouldShow(now, launchCount)) {
-            loadInterstitial()
+            interstitialRetry.loadIfDue()
             onDone()
             return
         }
         interstitial = null
         interstitialShowing = true
-        var delivered = false
+        var shown = false
+        var finished = false
         val finish = {
-            interstitialShowing = false
-            if (!delivered) {
-                delivered = true
+            if (!finished) {
+                finished = true
+                interstitialShowing = false
+                finishShownAd = null
                 onDone()
+                interstitialRetry.loadIfDue()
             }
-            loadInterstitial()
         }
         ad.setAdEventListener(
             object : InterstitialAdEventListener {
                 override fun onAdShown() {
+                    shown = true
+                    if (!finished) finishShownAd = finish
                     policy.onInterstitialShown(SystemClock.elapsedRealtime())
+                    saveRunsSinceAd()
                 }
 
                 override fun onAdFailedToShow(adError: AdError) = finish()
@@ -249,14 +357,41 @@ class AdsManager(
                 override fun onAdClicked() = Unit
 
                 override fun onAdImpression(impressionData: ImpressionData?) {
-                    analytics.log(Events.AD_IMPRESSION, Params.AD_FORMAT to "interstitial")
+                    logImpression("interstitial", "after_run", impressionData)
                 }
             },
         )
         ad.show(activity)
+        handler.postDelayed({
+            if (!shown && !finished) {
+                if (hostResumed) finish() else finishShownAd = finish
+            }
+        }, SHOW_TIMEOUT_MS)
     }
 
     // endregion
+
+    private fun saveRunsSinceAd() {
+        prefs.edit { putInt(KEY_RUNS_SINCE_AD, policy.runsSinceLast) }
+    }
+
+    private fun logImpression(
+        format: String,
+        placement: String,
+        data: ImpressionData?,
+    ) {
+        val revenue = parseAdRevenue(data?.rawData)
+        analytics.log(
+            Events.AD_IMPRESSION,
+            Params.AD_FORMAT to format,
+            Params.AD_PLACEMENT to placement,
+            Params.AD_PLATFORM to "yandex",
+            Params.AD_SOURCE to revenue.network,
+            Params.AD_PRECISION to revenue.precision,
+            Params.REVENUE to revenue.usd,
+            Params.CURRENCY to revenue.usd?.let { "USD" },
+        )
+    }
 
     private fun logLoadFailure(
         format: String,
@@ -272,5 +407,13 @@ class AdsManager(
 
     private companion object {
         const val KEY_LAUNCHES = "launchCount"
+        const val KEY_RUNS_SINCE_AD = "runsSinceInterstitial"
+
+        /** How long a player who asked for a reward waits for an ad to load. */
+        const val REWARDED_WAIT_MS = 8_000L
+
+        /** An ad that hasn't appeared by now is treated as failed. */
+        const val SHOW_TIMEOUT_MS = 5_000L
+        const val LOST_CALLBACK_MS = 1_500L
     }
 }

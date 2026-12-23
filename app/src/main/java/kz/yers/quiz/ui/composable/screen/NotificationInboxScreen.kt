@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,7 +34,9 @@ import kz.yers.quiz.data.notifications.NotificationType
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
 import kz.yers.quiz.ui.composable.manga.MangaIcons
+import kz.yers.quiz.ui.composable.manga.MangaPanel
 import kz.yers.quiz.ui.composable.manga.SpeechBubble
+import kz.yers.quiz.ui.composable.manga.icon
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
@@ -83,17 +84,7 @@ fun NotificationInboxScreen(
  *  working (it's DB-backed) but cross-device reminders won't fire until granted. */
 @Composable
 private fun PermissionBanner(onOpenSystemSettings: () -> Unit) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(end = QuizShadows.small, bottom = QuizShadows.small)
-                .clip(shape)
-                .background(QuizColors.tintGlow)
-                .border(QuizStrokes.panel, QuizColors.ink, shape)
-                .padding(14.dp),
-    ) {
+    MangaPanel(modifier = Modifier.fillMaxWidth(), background = QuizColors.tintGlow, shadowOffset = QuizShadows.medium) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 text = stringResource(R.string.notif_permission_banner_title),
@@ -110,6 +101,7 @@ private fun PermissionBanner(onOpenSystemSettings: () -> Unit) {
                 label = stringResource(R.string.notif_permission_banner_action),
                 variant = MangaButtonVariant.Ink,
                 onClick = onOpenSystemSettings,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
@@ -118,15 +110,11 @@ private fun PermissionBanner(onOpenSystemSettings: () -> Unit) {
 @Composable
 private fun NotificationRow(item: NotificationEntity) {
     val type = runCatching { NotificationType.valueOf(item.type) }.getOrNull()
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(end = QuizShadows.small, bottom = QuizShadows.small)
-                .clip(shape)
-                .background(if (item.read) QuizColors.paper2 else Color.White)
-                .border(QuizStrokes.panel, QuizColors.ink, shape),
+    MangaPanel(
+        modifier = Modifier.fillMaxWidth(),
+        background = if (item.read) QuizColors.paper2 else Color.White,
+        shadowOffset = QuizShadows.medium,
+        contentPadding = 0.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -177,9 +165,9 @@ private fun NotificationRow(item: NotificationEntity) {
                 Text(
                     text = relativeTimeLabel(item.createdAt),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = 12.sp,
                     letterSpacing = 0.8.sp,
-                    color = QuizColors.ink.copy(alpha = 0.45f),
+                    color = QuizColors.inkMuted,
                 )
             }
         }
@@ -189,7 +177,7 @@ private fun NotificationRow(item: NotificationEntity) {
 private fun NotificationType?.icon(): ImageVector =
     when (this) {
         NotificationType.NEW_RECORD -> MangaIcons.Trophy
-        NotificationType.DUEL_RESULT -> MangaIcons.Versus
+        NotificationType.DUEL_RESULT -> MangaIcons.Swords
         NotificationType.DAILY_DONE,
         NotificationType.DAILY_REMINDER,
         -> MangaIcons.Daily

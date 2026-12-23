@@ -6,7 +6,9 @@ import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kz.yers.quiz.data.analytics.Analytics
 import kz.yers.quiz.data.analytics.Events
@@ -89,6 +91,8 @@ class LeaderboardRepository(
             )
             loaded
         }.getOrElse {
+            // Switching boards cancels the previous load; that must not show up as "offline".
+            if (it is CancellationException) throw it
             analytics.log(
                 Events.LEADERBOARD_LOAD,
                 Params.RESULT to "offline",
@@ -134,6 +138,24 @@ class LeaderboardRepository(
             )
         }
         // Best-effort: a failed submit (offline / rules not deployed) must not break the run flow.
+    }
+
+    /** Rewrites the player's name on every board they are on, keeping the scores. */
+    suspend fun updateName(name: String) {
+        runCatching {
+            val uid = ensureUid()
+            val refs = GameMode.entries.map { modeCol(it).document(uid) } + legacyCol.document(uid)
+            // Not awaited: Firestore queues the writes and sends them once it's online. update()
+            // fails on a missing doc, so this never creates an entry.
+            refs.forEach { ref ->
+                ref.update(
+                    mapOf(
+                        "name" to name.take(24),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+            }
+        }
     }
 
     private companion object {

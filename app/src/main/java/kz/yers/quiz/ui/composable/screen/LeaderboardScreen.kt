@@ -2,18 +2,18 @@ package kz.yers.quiz.ui.composable.screen
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,6 +41,7 @@ import kz.yers.quiz.model.LeaderboardEntry
 import kz.yers.quiz.model.LeaderboardUiState
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
+import kz.yers.quiz.ui.composable.manga.MangaPanel
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
 import kz.yers.quiz.ui.theme.QuizShadows
@@ -52,6 +54,7 @@ fun LeaderboardScreen(
     selectedMode: GameMode,
     onSelectMode: (GameMode) -> Unit,
     onRetry: () -> Unit,
+    onPlay: (GameMode) -> Unit,
 ) {
     Column(
         modifier =
@@ -69,6 +72,7 @@ fun LeaderboardScreen(
                     label = mode.shortLabel,
                     selected = mode == selectedMode,
                     onClick = { onSelectMode(mode) },
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -76,7 +80,7 @@ fun LeaderboardScreen(
         when (state) {
             LeaderboardUiState.Loading -> LoadingPanel()
             LeaderboardUiState.Offline -> OfflinePanel(onRetry = onRetry)
-            is LeaderboardUiState.Loaded -> LoadedContent(state)
+            is LeaderboardUiState.Loaded -> LoadedContent(state, onPlay = { onPlay(selectedMode) })
         }
     }
 }
@@ -112,38 +116,66 @@ private fun OfflinePanel(onRetry: () -> Unit) {
                 color = QuizColors.ink,
             )
             Text(
-                text = "Нет соединения. Проверьте интернет и попробуйте снова.",
+                text = "Нет соединения. Проверь интернет и попробуй снова.",
                 fontSize = 13.sp,
-                color = QuizColors.ink.copy(alpha = 0.6f),
+                color = QuizColors.inkMuted,
                 textAlign = TextAlign.Center,
             )
             MangaButton(
                 label = "ОБНОВИТЬ",
                 variant = MangaButtonVariant.Tint,
                 onClick = onRetry,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
 
 @Composable
-private fun LoadedContent(state: LeaderboardUiState.Loaded) {
-    YourRankCard(myRank = state.myRank, myScore = state.myScore, total = state.totalPlayers)
-    if (state.rows.isEmpty()) {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-            contentAlignment = Alignment.Center,
-        ) {
+private fun LoadedContent(
+    state: LeaderboardUiState.Loaded,
+    onPlay: () -> Unit,
+) {
+    if (state.myRank == null) {
+        MangaPanel(modifier = Modifier.fillMaxWidth(), background = QuizColors.paper2, shadowOffset = QuizShadows.small) {
+            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text =
+                        if (state.rows.isEmpty()) {
+                            "В этом режиме ещё никто не сыграл. Будь первым!"
+                        } else {
+                            "Тебя тут пока нет. Сыграй в этом режиме, чтобы попасть в топ."
+                        },
+                    fontSize = 15.sp,
+                    color = QuizColors.ink,
+                )
+                MangaButton(label = "Играть", onClick = onPlay, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        state.rows.forEach { LeaderboardRow(it) }
+        // Below the part of the board that is shown: still show the player where they stand.
+        if (state.myRank != null && state.rows.none { it.isYou }) {
             Text(
-                text = "Пока никто не сыграл. Будьте первым!",
-                fontSize = 13.sp,
-                color = QuizColors.ink.copy(alpha = 0.6f),
+                text = "⋯",
+                fontSize = 20.sp,
+                color = QuizColors.inkMuted,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LeaderboardRow(
+                LeaderboardEntry(rank = state.myRank, name = "", mode = "", score = state.myScore, isYou = true),
             )
         }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.rows.forEach { LeaderboardRow(it) }
+        if (state.totalPlayers > 0) {
+            Text(
+                text = "Всего игроков: ${state.totalPlayers}",
+                fontSize = 13.sp,
+                color = QuizColors.inkMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
         }
     }
 }
@@ -153,83 +185,27 @@ private fun ModeChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(QuizRadii.pill)
     Box(
+        contentAlignment = Alignment.Center,
         modifier =
-            Modifier
+            modifier
+                .heightIn(min = 48.dp)
                 .clip(shape)
                 .background(if (selected) QuizColors.ink else Color.White)
                 .border(QuizStrokes.regular, QuizColors.ink, shape)
-                .clickable(onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+                .padding(horizontal = 4.dp, vertical = 8.dp),
     ) {
         Text(
             text = label.uppercase(),
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
-            letterSpacing = 1.sp,
+            fontSize = 12.sp,
+            maxLines = 1,
             color = if (selected) Color.White else QuizColors.ink,
         )
-    }
-}
-
-@Composable
-private fun YourRankCard(
-    myRank: Int?,
-    myScore: Int,
-    total: Int,
-) {
-    OffsetShadowBox(
-        modifier = Modifier.fillMaxWidth(),
-        background = QuizColors.paper2,
-        shadowOffset = QuizShadows.small,
-        radius = 12.dp,
-        border = QuizStrokes.panel,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(QuizColors.hintPurple)
-                        .border(QuizStrokes.panel, QuizColors.ink, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = myRank?.let { "#$it" } ?: "—",
-                    fontFamily = RussoOneFamily,
-                    fontSize = 14.sp,
-                    color = Color.White,
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Ваше место",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    letterSpacing = 1.5.sp,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text =
-                        if (myRank == null) {
-                            "Сыграйте, чтобы попасть в топ"
-                        } else {
-                            "Счёт $myScore · игроков: $total"
-                        },
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
-                )
-            }
-        }
     }
 }
 
@@ -237,10 +213,10 @@ private fun YourRankCard(
 private fun LeaderboardRow(row: LeaderboardEntry) {
     OffsetShadowBox(
         modifier = Modifier.fillMaxWidth(),
-        background = if (row.isYou) QuizColors.paper2 else Color.White,
+        background = if (row.isYou) QuizColors.tintGlow else Color.White,
         shadowOffset = QuizShadows.small,
         radius = QuizRadii.button,
-        border = QuizStrokes.regular,
+        border = if (row.isYou) QuizStrokes.hero else QuizStrokes.regular,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -250,9 +226,9 @@ private fun LeaderboardRow(row: LeaderboardEntry) {
             RankDisc(row.rank)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (row.isYou) "Вы" else row.name,
+                    text = if (row.isYou) listOf("Ты", row.name).filter { it.isNotBlank() }.joinToString(" · ") else row.name,
                     fontWeight = FontWeight.Medium,
-                    fontSize = 14.sp,
+                    fontSize = 15.sp,
                     color = QuizColors.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -262,7 +238,7 @@ private fun LeaderboardRow(row: LeaderboardEntry) {
                 text = row.score.toString(),
                 fontFamily = RussoOneFamily,
                 fontSize = 20.sp,
-                color = QuizColors.tintDeep,
+                color = QuizColors.ink,
             )
         }
     }
@@ -280,7 +256,7 @@ private fun RankDisc(rank: Int) {
     Box(
         modifier =
             Modifier
-                .size(32.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(gradient)
                 .border(QuizStrokes.regular, QuizColors.ink, CircleShape),
@@ -289,9 +265,10 @@ private fun RankDisc(rank: Int) {
         Text(
             text = rank.toString(),
             fontFamily = RussoOneFamily,
-            fontSize = 14.sp,
+            fontSize = if (rank < 1000) 14.sp else 11.sp,
+            maxLines = 1,
             textAlign = TextAlign.Center,
-            color = if (rank <= 3) Color.White else QuizColors.ink,
+            color = if (rank == 3) Color.White else QuizColors.ink,
         )
     }
 }

@@ -34,7 +34,7 @@ class NotificationRepository(
     /**
      * Record an event in the inbox and (best-effort) raise a system notification.
      * Safe to call from any dispatcher; no-op for the tray if the runtime
-     * permission is missing.
+     * permission is missing. Returns whether the tray notification was posted.
      */
     suspend fun notify(
         type: NotificationType,
@@ -42,10 +42,10 @@ class NotificationRepository(
         body: String,
         channel: String = NotificationChannels.EVENTS,
         systemTray: Boolean = true,
-    ) {
+    ): Boolean {
         dao.insert(NotificationEntity(type = type.name, title = title, body = body))
         dao.prune()
-        if (systemTray) postToTray(type, title, body, channel)
+        return systemTray && postToTray(type, title, body, channel)
     }
 
     private fun postToTray(
@@ -53,13 +53,14 @@ class NotificationRepository(
         title: String,
         body: String,
         channel: String,
-    ) {
+    ): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            return
+            return false
         }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         NotificationChannels.ensure(context)
         val destination =
             when (type) {
@@ -91,8 +92,8 @@ class NotificationRepository(
                 .setAutoCancel(true)
                 .setContentIntent(pending)
                 .build()
-        runCatching {
+        return runCatching {
             NotificationManagerCompat.from(context).notify(type.ordinal, notification)
-        }
+        }.isSuccess
     }
 }

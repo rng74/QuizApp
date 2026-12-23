@@ -119,23 +119,28 @@ object MangaIcons {
 
     val Swords: ImageVector =
         build("Swords") {
-            stroke {
-                // Sword 1: NW blade to SE hilt
-                moveTo(4f, 4f)
-                lineTo(8f, 4f)
-                lineTo(8f, 8f)
-                lineTo(20f, 20f)
-                moveTo(18f, 20f)
-                lineTo(20f, 20f)
-                lineTo(20f, 18f)
-                // Sword 2: NE blade to SW hilt
-                moveTo(20f, 4f)
-                lineTo(16f, 4f)
-                lineTo(16f, 8f)
-                lineTo(4f, 20f)
-                moveTo(6f, 20f)
-                lineTo(4f, 20f)
-                lineTo(4f, 18f)
+            // Two crossed swords: blade, guard, grip.
+            stroke(width = 2f) {
+                moveTo(4f, 3.5f)
+                lineTo(7.5f, 4f)
+                lineTo(17f, 14.5f)
+                lineTo(15f, 16.5f)
+                lineTo(4.5f, 7f)
+                close()
+                moveTo(18.5f, 12.5f)
+                lineTo(13f, 18f)
+                moveTo(17f, 16.5f)
+                lineTo(20.5f, 20.5f)
+                moveTo(20f, 3.5f)
+                lineTo(16.5f, 4f)
+                lineTo(13.4f, 7.4f)
+                moveTo(20f, 3.5f)
+                lineTo(19.5f, 7f)
+                lineTo(16.2f, 10.2f)
+                moveTo(5.5f, 12.5f)
+                lineTo(11f, 18f)
+                moveTo(7f, 16.5f)
+                lineTo(3.5f, 20.5f)
             }
         }
 
@@ -244,20 +249,21 @@ object MangaIcons {
     val Flame: ImageVector =
         build("Flame") {
             fill(PathFillType.EvenOdd) {
-                // Outer silhouette — pointed top, tapered shoulders, plump base
-                moveTo(12f, 2f)
-                curveTo(13.5f, 5f, 16f, 7.5f, 16.5f, 10.5f)
-                curveTo(17f, 13f, 18f, 14f, 19f, 16f)
-                curveTo(20.5f, 19.5f, 17f, 22f, 12f, 22f)
-                curveTo(7f, 22f, 3.5f, 19.5f, 5f, 16f)
-                curveTo(6f, 14f, 7f, 13f, 7.5f, 10.5f)
-                curveTo(8f, 7.5f, 10.5f, 5f, 12f, 2f)
+                // Leaning tongue with a smaller one on its left
+                moveTo(13f, 1.5f)
+                curveTo(13.8f, 5f, 19.5f, 8.5f, 19.5f, 14.8f)
+                curveTo(19.5f, 19.2f, 16.2f, 22.5f, 12f, 22.5f)
+                curveTo(7.8f, 22.5f, 4.5f, 19.3f, 4.5f, 15f)
+                curveTo(4.5f, 11.8f, 6.2f, 9.8f, 7.2f, 7.5f)
+                curveTo(8f, 9f, 8.6f, 10f, 9.6f, 10.8f)
+                curveTo(11f, 8f, 12.8f, 5f, 13f, 1.5f)
                 close()
-                // Hollow inner flame tongue
-                moveTo(12f, 10f)
-                curveTo(11f, 12.5f, 10f, 15f, 10.5f, 17.5f)
-                curveTo(11f, 19f, 13f, 19f, 13.5f, 17.5f)
-                curveTo(14f, 15f, 13f, 12.5f, 12f, 10f)
+                // Hollow core
+                moveTo(12.4f, 12.8f)
+                curveTo(12f, 15f, 9f, 15.8f, 9f, 18f)
+                curveTo(9f, 19.6f, 10.3f, 20.6f, 12f, 20.6f)
+                curveTo(13.8f, 20.6f, 15.1f, 19.5f, 15.1f, 17.8f)
+                curveTo(15.1f, 15.8f, 13.2f, 14.8f, 12.4f, 12.8f)
                 close()
             }
         }
@@ -452,37 +458,6 @@ object MangaIcons {
             }
         }
 
-    /** Twin "V" marks + clash spark — "Дуэль" tab. */
-    val Versus: ImageVector =
-        build("Versus") {
-            fill {
-                moveTo(5f, 5f)
-                lineTo(7f, 5f)
-                lineTo(9f, 12f)
-                lineTo(11f, 5f)
-                lineTo(13f, 5f)
-                lineTo(10f, 14f)
-                lineTo(8f, 14f)
-                close()
-            }
-            fill {
-                moveTo(11f, 5f)
-                lineTo(13f, 5f)
-                lineTo(15f, 12f)
-                lineTo(17f, 5f)
-                lineTo(19f, 5f)
-                lineTo(16f, 14f)
-                lineTo(14f, 14f)
-                close()
-            }
-            stroke(width = 2.5f) {
-                moveTo(11f, 17f)
-                lineTo(13f, 15f)
-                moveTo(13f, 17f)
-                lineTo(11f, 15f)
-            }
-        }
-
     /** Three podium bars + star — "Топ" tab. */
     val Leaderboard: ImageVector =
         build("Leaderboard") {
@@ -530,6 +505,18 @@ object MangaIcons {
             }
         }
 
+    /** Right arrow — on to the next step. */
+    val Forward: ImageVector =
+        build("Forward") {
+            stroke(width = 3f) {
+                moveTo(13f, 5f)
+                lineTo(20f, 12f)
+                lineTo(13f, 19f)
+                moveTo(20f, 12f)
+                lineTo(4f, 12f)
+            }
+        }
+
     /** Bold X — close / forfeit (immersive screens). */
     val Close: ImageVector =
         build("Close") {
@@ -541,20 +528,49 @@ object MangaIcons {
             }
         }
 
-    /** Info-circle glyph — used as the notifications bell in the app bar. */
     val Bell: ImageVector =
         build("Bell") {
             stroke {
-                moveTo(12f, 3f)
-                arcToRelative(9f, 9f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, 18f)
-                arcToRelative(9f, 9f, 0f, isMoreThanHalf = false, isPositiveArc = true, 0f, -18f)
+                moveTo(6f, 17f)
+                lineTo(6f, 11f)
+                curveTo(6f, 7.5f, 8.5f, 5f, 12f, 5f)
+                curveTo(15.5f, 5f, 18f, 7.5f, 18f, 11f)
+                lineTo(18f, 17f)
+                lineTo(20f, 19f)
+                lineTo(4f, 19f)
+                close()
+                moveTo(12f, 5f)
+                lineTo(12f, 3f)
+                moveTo(10f, 22f)
+                lineTo(14f, 22f)
+            }
+        }
+
+    val Heart: ImageVector =
+        build("Heart") {
+            fill {
+                moveTo(12f, 20.5f)
+                curveTo(5f, 15.5f, 3f, 12f, 3f, 8.8f)
+                curveTo(3f, 6f, 5.1f, 4f, 7.6f, 4f)
+                curveTo(9.4f, 4f, 11f, 5f, 12f, 6.6f)
+                curveTo(13f, 5f, 14.6f, 4f, 16.4f, 4f)
+                curveTo(18.9f, 4f, 21f, 6f, 21f, 8.8f)
+                curveTo(21f, 12f, 19f, 15.5f, 12f, 20.5f)
                 close()
             }
-            stroke(width = 2.5f) {
-                moveTo(12f, 11f)
-                lineTo(12f, 17f)
-                moveTo(12f, 7f)
-                lineTo(12f, 7.5f)
+        }
+
+    val HeartEmpty: ImageVector =
+        build("HeartEmpty") {
+            stroke {
+                moveTo(12f, 20.5f)
+                curveTo(5f, 15.5f, 3f, 12f, 3f, 8.8f)
+                curveTo(3f, 6f, 5.1f, 4f, 7.6f, 4f)
+                curveTo(9.4f, 4f, 11f, 5f, 12f, 6.6f)
+                curveTo(13f, 5f, 14.6f, 4f, 16.4f, 4f)
+                curveTo(18.9f, 4f, 21f, 6f, 21f, 8.8f)
+                curveTo(21f, 12f, 19f, 15.5f, 12f, 20.5f)
+                close()
             }
         }
 }

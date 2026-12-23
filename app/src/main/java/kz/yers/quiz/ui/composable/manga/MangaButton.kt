@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,6 +26,7 @@ import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
 import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
+import kz.yers.quiz.ui.theme.RussoOneFamily
 
 enum class MangaButtonVariant { Tint, Ink, Ghost }
 
@@ -42,13 +43,14 @@ fun MangaButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp),
     cornerRadius: Dp = QuizRadii.button,
     leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
     contentArrangement: Arrangement.Horizontal = Arrangement.Center,
     label: String,
 ) {
     val tint = LocalModeTint.current
     val (background, contentColor, shadowColor) =
         when (variant) {
-            MangaButtonVariant.Tint -> Triple(tint, QuizColors.ink, QuizColors.ink)
+            MangaButtonVariant.Tint -> Triple(tint, QuizColors.on(tint), QuizColors.ink)
             MangaButtonVariant.Ink -> Triple(QuizColors.ink, Color.White, tint)
             MangaButtonVariant.Ghost -> Triple(Color.White, QuizColors.ink, QuizColors.ink)
         }
@@ -62,6 +64,8 @@ fun MangaButton(
         modifier =
             modifier
                 .padding(end = QuizShadows.medium, bottom = QuizShadows.medium),
+        // The visible button must grow with the modifier (fillMaxWidth, weight), not just its slot.
+        propagateMinConstraints = true,
     ) {
         Box(
             modifier =
@@ -91,12 +95,18 @@ fun MangaButton(
                         Box(Modifier.padding(start = 8.dp))
                     }
                     Text(
-                        text = label,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
+                        text = label.uppercase(),
+                        fontFamily = RussoOneFamily,
+                        fontSize = if (minHeight >= 56.dp) 16.sp else 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         letterSpacing = 0.5.sp,
                         color = contentColor.copy(alpha = alpha),
                     )
+                    if (trailingIcon != null) {
+                        Box(Modifier.padding(start = 8.dp))
+                        trailingIcon()
+                    }
                 }
             }
         }

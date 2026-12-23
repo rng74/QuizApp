@@ -10,6 +10,9 @@ object QuizColors {
     val tintDeep = Color(0xFFE07A00)
     val tintGlow = Color(0xFFFFD35B)
     val ink = Color(0xFF0A0A0A)
+
+    /** Secondary text. 6:1 on paper and white; anything fainter is hard to read. */
+    val inkMuted = ink.copy(alpha = 0.65f)
     val paper = Color(0xFFFBF6EC)
     val paper2 = Color(0xFFF3EBD9)
     val streakFire = Color(0xFFFF3C2A)
@@ -22,6 +25,9 @@ object QuizColors {
     val modeNormal = tint
     val modeRandom = hintPurple
     val modeShit = Color(0xFFD12A2A)
+
+    /** Readable text colour on a button or chip filled with [background]. */
+    fun on(background: Color): Color = if (background == modeRandom || background == modeShit) Color.White else ink
 
     // Duel CTA gradient stops + leaderboard podium accents.
     val duelStart = Color(0xFF6A4CFF)

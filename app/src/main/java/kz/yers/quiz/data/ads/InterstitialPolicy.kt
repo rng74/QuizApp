@@ -10,8 +10,12 @@ class InterstitialPolicy(
     private val runsBetween: Int = 3,
     private val minIntervalMs: Long = 3 * 60_000L,
     private val minLaunches: Int = 2,
+    runsSinceLast: Int = 0,
 ) {
-    private var runsSinceLast = 0
+    /** Kept by the owner between app launches: most sessions are shorter than [runsBetween] runs. */
+    var runsSinceLast: Int = runsSinceLast
+        private set
+
     private var lastFullScreenAtMs: Long? = null
 
     fun onRunFinished() {

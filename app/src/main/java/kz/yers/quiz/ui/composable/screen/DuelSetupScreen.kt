@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +28,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kz.yers.quiz.model.DuelPhase
 import kz.yers.quiz.model.DuelState
-import kz.yers.quiz.ui.composable.manga.ImpactText
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
 import kz.yers.quiz.ui.composable.manga.MangaChip
@@ -52,7 +51,6 @@ fun DuelSetupScreen(
     state: DuelState,
     onCreate: () -> Unit,
     onJoin: (String) -> Unit,
-    onBack: () -> Unit,
 ) {
     var code by remember { mutableStateOf("") }
     val busy = state.phase == DuelPhase.Connecting
@@ -66,31 +64,26 @@ fun DuelSetupScreen(
                 .padding(horizontal = 24.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(8.dp))
-        ImpactText(text = "ДУЭЛЬ", style = MaterialTheme.typography.displayMedium)
-        Spacer(Modifier.height(8.dp))
         Text(
-            text = "Сыграй с другом по коду — у вас одинаковые треки",
+            text = "Вы оба угадываете одни и те же треки. У кого больше очков, тот победил.",
             color = QuizColors.ink,
-            fontFamily = RussoOneFamily,
-            fontSize = 12.sp,
-            letterSpacing = 1.sp,
+            fontSize = 15.sp,
             textAlign = TextAlign.Center,
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MangaChip(label = "10 вопросов")
-            MangaChip(label = "Норм >8")
-            MangaChip(label = "Одни треки")
+            MangaChip(label = "${DuelState.DUEL_QUESTIONS} треков")
+            MangaChip(label = "Известные аниме")
         }
 
         Spacer(Modifier.height(24.dp))
 
         MangaButton(
-            label = if (busy) "СОЗДАЁМ…" else "СОЗДАТЬ ИГРУ",
+            label = if (busy) "Подключаемся…" else "Создать игру",
             variant = MangaButtonVariant.Tint,
-            onClick = { if (!busy) onCreate() },
+            enabled = !busy,
+            onClick = onCreate,
             modifier = Modifier.fillMaxWidth(),
             minHeight = 56.dp,
         )
@@ -99,9 +92,8 @@ fun DuelSetupScreen(
         Text(
             text = "ИЛИ ВОЙДИ ПО КОДУ",
             fontFamily = RussoOneFamily,
-            fontSize = 11.sp,
-            letterSpacing = 1.5.sp,
-            color = QuizColors.ink.copy(alpha = 0.6f),
+            fontSize = 13.sp,
+            color = QuizColors.inkMuted,
         )
         Spacer(Modifier.height(12.dp))
 
@@ -114,33 +106,25 @@ fun DuelSetupScreen(
             CodeField(value = code, onValueChange = { code = it })
         }
 
-        Spacer(Modifier.height(14.dp))
-        MangaButton(
-            label = "ПРИСОЕДИНИТЬСЯ",
-            variant = MangaButtonVariant.Ghost,
-            onClick = { if (!busy) onJoin(code) },
-            modifier = Modifier.fillMaxWidth(),
-            minHeight = 52.dp,
-        )
-
         if (state.phase == DuelPhase.Error && state.errorMessage != null) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = state.errorMessage,
                 color = QuizColors.modeShit,
-                fontFamily = RussoOneFamily,
-                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
                 textAlign = TextAlign.Center,
             )
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
         MangaButton(
-            label = "ОТМЕНА",
-            variant = MangaButtonVariant.Ghost,
-            onClick = onBack,
+            label = "Присоединиться",
+            variant = if (code.length == DUEL_CODE_LENGTH) MangaButtonVariant.Tint else MangaButtonVariant.Ghost,
+            enabled = !busy && code.length == DUEL_CODE_LENGTH,
+            onClick = { onJoin(code) },
             modifier = Modifier.fillMaxWidth(),
-            minHeight = 48.dp,
+            minHeight = 56.dp,
         )
     }
 }
@@ -164,7 +148,7 @@ private fun CodeField(
         BasicTextField(
             value = value,
             onValueChange = { raw ->
-                onValueChange(raw.filter { it.isLetterOrDigit() }.uppercase().take(6))
+                onValueChange(duelCodeFrom(raw))
             },
             singleLine = true,
             cursorBrush = SolidColor(QuizColors.ink),
@@ -185,7 +169,7 @@ private fun CodeField(
             decorationBox = { inner ->
                 if (value.isEmpty()) {
                     Text(
-                        text = "______",
+                        text = "ABC234",
                         fontFamily = RussoOneFamily,
                         fontSize = 28.sp,
                         letterSpacing = 8.sp,
@@ -199,3 +183,22 @@ private fun CodeField(
         )
     }
 }
+
+private const val DUEL_CODE_LENGTH = 6
+private const val CYRILLIC_LOOKALIKES = "АВЕКМНРСТХУ"
+private const val LATIN_LOOKALIKES = "ABEKMHPCTXY"
+
+// The same letters and digits the codes are made of (DuelRepository.ALPHABET), on their own.
+private val DUEL_CODE = Regex("(?<![A-Za-z0-9])[A-HJ-NP-Z2-9]{6}(?![A-Za-z0-9])")
+
+/**
+ * The code out of what was typed or pasted, be it the whole invitation. Codes are Latin: letters
+ * typed on a Russian keyboard that look the same are converted.
+ */
+internal fun duelCodeFrom(raw: String): String =
+    DUEL_CODE.find(raw)?.value ?: raw
+        .uppercase()
+        .map { c -> CYRILLIC_LOOKALIKES.indexOf(c).let { if (it >= 0) LATIN_LOOKALIKES[it] else c } }
+        .filter { it in 'A'..'Z' || it in '0'..'9' }
+        .take(DUEL_CODE_LENGTH)
+        .joinToString("")

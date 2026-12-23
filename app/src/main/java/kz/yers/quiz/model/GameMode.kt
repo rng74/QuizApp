@@ -9,8 +9,8 @@ enum class GameMode(
     val rule: String,
     val tint: Color,
 ) {
-    EASY("Изи 8.3+", "Изи", "Только топовые ОПы", QuizColors.modeEasy),
-    NORMAL("Норм 7.5+", "Норм", "Хорошо известные ОПы", QuizColors.modeNormal),
-    RANDOM("Рандом ~", "Рандом", "Любая песня · непредсказуемо", QuizColors.modeRandom),
-    SHIT("Шарю ≤6", "Шарю", "Редкие · OP, ED и OST", QuizColors.modeShit),
+    EASY("Изи 8.3+", "Изи", "Самые популярные аниме", QuizColors.modeEasy),
+    NORMAL("Норм 7.5+", "Норм", "Известные аниме", QuizColors.modeNormal),
+    RANDOM("Рандом ~", "Рандом", "Любой трек из базы", QuizColors.modeRandom),
+    SHIT("Шарю ≤6", "Шарю", "Редкие аниме для знатоков", QuizColors.modeShit),
 }

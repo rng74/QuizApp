@@ -33,8 +33,8 @@ fun MangaChip(
     val (background, content) =
         when (variant) {
             MangaChipVariant.Default -> Color.White to QuizColors.ink
-            MangaChipVariant.Tint -> tint to QuizColors.ink
-            MangaChipVariant.Red -> QuizColors.chipRedBg to Color.White
+            MangaChipVariant.Tint -> tint to QuizColors.on(tint)
+            MangaChipVariant.Red -> QuizColors.chipRedBg to QuizColors.ink
             MangaChipVariant.Blue -> QuizColors.accentBlue to Color.White
             MangaChipVariant.Ink -> QuizColors.ink to Color.White
         }

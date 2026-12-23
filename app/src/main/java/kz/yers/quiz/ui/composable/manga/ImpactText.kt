@@ -7,19 +7,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kz.yers.quiz.ui.theme.LocalModeTint
 import kz.yers.quiz.ui.theme.QuizColors
 
-/**
- * Bangers display text with the manga "triple-shadow" effect:
- * tint shadow at +3/+3 px, then ink shadow at +6/+6 px, then the ink-coloured glyph on top.
- *
- * The offset is in dp-equivalent units (3.dp.roundToPx() at typical density). For headlines we
- * just offset by integer px values that read well at 1x; pixel-perfect parity with the CSS
- * `text-shadow` is intentionally relaxed.
- */
+/** Display text with the manga "triple-shadow" effect: ink behind tint behind the glyph itself. */
 @Composable
 fun ImpactText(
     text: String,
@@ -35,14 +30,14 @@ fun ImpactText(
             text = text,
             style = style,
             color = QuizColors.ink,
-            modifier = Modifier.offsetPx(6, 6),
+            modifier = Modifier.shadowCopy(2.5.dp),
         )
         // Tint shadow.
         Text(
             text = text,
             style = style,
             color = tint,
-            modifier = Modifier.offsetPx(3, 3),
+            modifier = Modifier.shadowCopy(1.25.dp),
         )
         // Front glyph.
         Text(
@@ -53,7 +48,5 @@ fun ImpactText(
     }
 }
 
-private fun Modifier.offsetPx(
-    x: Int,
-    y: Int,
-) = this.offset { IntOffset(x, y) }
+/** Shifted copy of the glyphs; screen readers must hear the text once, not three times. */
+private fun Modifier.shadowCopy(shift: Dp) = this.offset(shift, shift).clearAndSetSemantics { }

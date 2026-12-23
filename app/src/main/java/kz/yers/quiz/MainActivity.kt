@@ -11,10 +11,16 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
@@ -26,6 +32,7 @@ import kz.yers.quiz.data.analytics.Analytics
 import kz.yers.quiz.data.analytics.Events
 import kz.yers.quiz.data.analytics.Params
 import kz.yers.quiz.data.diagnostics.ExitReasonReporter
+import kz.yers.quiz.model.AppState
 import kz.yers.quiz.model.NotificationDestination
 import kz.yers.quiz.navigation.AppNavHost
 import kz.yers.quiz.ui.theme.QuizAppTheme
@@ -62,10 +69,11 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) ads.onAppLaunch()
         AdsConsent.gather(this, startAds = ads::initialize)
-        maybeRequestNotificationPermission()
-        routeFromIntent(intent)
+        // A recreated Activity (rotation, process death) still holds the tapped notification's
+        // intent; following it again would throw the player out of their run.
+        if (savedInstanceState == null) routeFromIntent(intent)
         setContent {
-            QuizApp(viewModel)
+            QuizApp(viewModel, onFirstGameOver = ::maybeRequestNotificationPermission)
         }
     }
 
@@ -73,6 +81,26 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         routeFromIntent(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        viewModel.onAppForeground()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ads.onHostResumed()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        ads.onHostPaused()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        viewModel.onAppBackground()
     }
 
     override fun onDestroy() {
@@ -93,7 +121,10 @@ class MainActivity : ComponentActivity() {
     /** Honors a notification tap: jump to the inbox or the daily challenge.
      *  Unknown / missing values are silently ignored — see [NotificationDestination.parse]. */
     private fun routeFromIntent(intent: Intent?) {
-        val raw = intent?.getStringExtra(NotificationDestination.EXTRA_KEY)
+        // Reopened from Recents: the system replays the original intent, but nobody tapped anything.
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val raw = intent.getStringExtra(NotificationDestination.EXTRA_KEY)
+        intent.removeExtra(NotificationDestination.EXTRA_KEY)
         val parsed = NotificationDestination.parse(raw) ?: return
         analytics.log(Events.NOTIF_TRAY_TAPPED, Params.DESTINATION to parsed.name)
         when (parsed) {
@@ -104,20 +135,38 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun QuizApp(viewModel: QuizAppViewModel) {
+fun QuizApp(
+    viewModel: QuizAppViewModel,
+    onFirstGameOver: () -> Unit = {},
+) {
     val mode by viewModel.activeMode
     val a11y by viewModel.a11y
     val soundEnabled by viewModel.soundEnabled
-    val tint = mode?.tint ?: QuizColors.tint
+    // The mode's colour belongs to its run; the rest of the app keeps the brand orange.
+    val inRun = viewModel.appState.value.let { it is AppState.Quiz || it == AppState.Loading || it == AppState.Result }
+    val tint = mode?.tint?.takeIf { inRun } ?: QuizColors.tint
     LaunchedEffect(soundEnabled) {
         SoundManager.enabled = soundEnabled
+    }
+    // Reminders make sense only to someone who has played, so the permission is asked on the way
+    // from the first result to the menu, not over the very first screen.
+    val appState by viewModel.appState
+    var sawResult by rememberSaveable { mutableStateOf(false) }
+    var asked by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(appState) {
+        if (appState == AppState.Result) sawResult = true
+        if (appState == AppState.Menu && sawResult && !asked) {
+            asked = true
+            onFirstGameOver()
+        }
     }
     QuizAppTheme(modeTint = tint, a11y = a11y) {
         Box(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .background(QuizColors.paper),
+                    .background(QuizColors.paper)
+                    .windowInsetsPadding(WindowInsets.displayCutout),
         ) {
             AppNavHost(viewModel = viewModel)
         }

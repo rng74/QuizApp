@@ -45,6 +45,8 @@ abstract class AppDatabase : RoomDatabase() {
                 "quiz.db",
             )
                 .addMigrations(*Migrations.ALL)
+                // Schemas 1–3 only existed in pre-release builds and have no migrations.
+                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
                 .build()
     }
 }

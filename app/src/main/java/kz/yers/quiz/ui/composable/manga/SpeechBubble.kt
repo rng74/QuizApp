@@ -10,9 +10,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,23 +41,21 @@ fun SpeechBubble(
                         size = size,
                         cornerRadius = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx(), 18.dp.toPx()),
                     )
-                    val tailSize = 18.dp.toPx()
+                }.drawWithContent {
+                    drawContent()
+                    // The tail goes on top, covering the piece of the border it grows from.
+                    val stroke = QuizStrokes.panel.toPx()
                     val left = 24.dp.toPx()
-                    val bottom = size.height
-                    val tailPath =
+                    val right = left + 18.dp.toPx()
+                    val base = size.height - stroke
+                    val tail =
                         Path().apply {
-                            moveTo(left + tailSize / 2f, bottom - 1f)
-                            lineTo(left + tailSize, bottom + tailSize / 2f)
-                            lineTo(left + tailSize / 2f, bottom + tailSize)
-                            lineTo(left, bottom + tailSize / 2f)
-                            close()
+                            moveTo(left, base)
+                            lineTo(left + 4.dp.toPx(), size.height + 11.dp.toPx())
+                            lineTo(right, base)
                         }
-                    drawPath(tailPath, color = background)
-                    drawPath(
-                        tailPath,
-                        color = QuizColors.ink,
-                        style = Stroke(width = QuizStrokes.panel.toPx()),
-                    )
+                    drawPath(tail, color = background)
+                    drawPath(tail, color = QuizColors.ink, style = Stroke(width = stroke, join = StrokeJoin.Round))
                 }
                 .clip(shape)
                 .background(background)

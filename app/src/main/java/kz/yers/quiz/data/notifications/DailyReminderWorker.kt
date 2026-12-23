@@ -12,6 +12,7 @@ import kz.yers.quiz.data.analytics.Events
 import kz.yers.quiz.data.analytics.Params
 import kz.yers.quiz.data.local.dao.DailyAttemptDao
 import kz.yers.quiz.data.prefs.UserPrefs
+import kz.yers.quiz.repo.AnimeRepository
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.time.LocalDate
@@ -42,25 +43,28 @@ class DailyReminderWorker(
         val lastPlayed = userPrefs.lastPlayedEpochDay.first()
         val streakAtRisk = streak > 0 && lastPlayed == today - 1
 
-        analytics.log(
-            Events.DAILY_REMINDER_SHOWN,
-            Params.STREAK_AT_RISK to streakAtRisk,
-            Params.STREAK_DAYS to streak,
-        )
-
-        if (streakAtRisk) {
-            notifications.notify(
-                type = NotificationType.STREAK_AT_RISK,
-                title = "Серия под угрозой! 🔥",
-                body = "Сыграй дневной вызов сегодня, чтобы не потерять серию из $streak дней.",
-                channel = NotificationChannels.REMINDERS,
-            )
-        } else {
-            notifications.notify(
-                type = NotificationType.DAILY_REMINDER,
-                title = "Дневной вызов ждёт 🎵",
-                body = "Угадай сегодняшний трек и продолжи серию.",
-                channel = NotificationChannels.REMINDERS,
+        val shown =
+            if (streakAtRisk) {
+                notifications.notify(
+                    type = NotificationType.STREAK_AT_RISK,
+                    title = "Серия под угрозой! 🔥",
+                    body = "Сыграй дневной вызов сегодня, чтобы не потерять серию из $streak дней.",
+                    channel = NotificationChannels.REMINDERS,
+                )
+            } else {
+                notifications.notify(
+                    type = NotificationType.DAILY_REMINDER,
+                    title = "Дневной вызов ждёт 🎵",
+                    body = "Угадай сегодняшний трек и продолжи серию.",
+                    channel = NotificationChannels.REMINDERS,
+                )
+            }
+        // Only what really reached the tray: most devices without the permission never see it.
+        if (shown) {
+            analytics.log(
+                Events.DAILY_REMINDER_SHOWN,
+                Params.STREAK_AT_RISK to streakAtRisk,
+                Params.STREAK_DAYS to streak,
             )
         }
         return Result.success()

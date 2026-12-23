@@ -4,6 +4,7 @@ data class DailyState(
     val epochDay: Long = 0L,
     val today: String = "",
     val streakDays: Int = 0,
+    val lastPlayedDay: Long = 0L,
     val attempt: DailyAttemptSummary? = null,
     val previousTrackTitle: String? = null,
     val liveStats: DailyLiveStats? = null,
@@ -24,7 +25,7 @@ data class DailyAttemptSummary(
 )
 
 data class ProfileState(
-    val userName: String = "Игрок",
+    val userName: String = DEFAULT_PLAYER_NAME,
     val totalGames: Int = 0,
     val currentStreakDays: Int = 0,
     val accuracyPct: Int = 0,
@@ -40,4 +41,7 @@ data class RecentGame(
     val mode: GameMode?,
     val score: Int,
     val createdAt: Long,
+    val correct: Int,
+    // 0 for games played before answers were counted.
+    val answered: Int,
 )

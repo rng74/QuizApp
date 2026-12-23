@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,7 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,13 +46,16 @@ import kz.yers.quiz.model.AddFriendResult
 import kz.yers.quiz.model.FriendCard
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
+import kz.yers.quiz.ui.composable.manga.MangaDialog
 import kz.yers.quiz.ui.composable.manga.MangaIcons
+import kz.yers.quiz.ui.composable.manga.MangaPanel
 import kz.yers.quiz.ui.composable.manga.SpeechBubble
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
 import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
 import kz.yers.quiz.ui.theme.RussoOneFamily
+import kz.yers.quiz.utils.friendInviteText
 import kz.yers.quiz.utils.shareText
 
 @Composable
@@ -60,6 +68,7 @@ fun FriendsScreen(
     onAddFriend: (String) -> Unit,
     onRemoveFriend: (String) -> Unit,
     onClearStatus: () -> Unit,
+    onCodeShared: () -> Unit = {},
 ) {
     var input by remember { mutableStateOf("") }
     LaunchedEffect(addStatus) {
@@ -73,7 +82,7 @@ fun FriendsScreen(
                 .padding(horizontal = 16.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { MyCodeCard(myCode) }
+        item { MyCodeCard(myCode, onCodeShared) }
         item {
             AddFriendCard(
                 input = input,
@@ -81,17 +90,17 @@ fun FriendsScreen(
                     input = it
                     if (addStatus != null) onClearStatus()
                 },
-                onAdd = { onAddFriend(input) },
+                onAdd = { onAddFriend(friendCodeFrom(input)) },
                 status = addStatus,
             )
         }
         item {
             Text(
-                text = "ВАШИ ДРУЗЬЯ · ${friends.size}",
+                text = "ТВОИ ДРУЗЬЯ · ${friends.size}",
                 fontWeight = FontWeight.Bold,
                 fontSize = 12.sp,
                 letterSpacing = 1.5.sp,
-                color = QuizColors.ink.copy(alpha = 0.6f),
+                color = QuizColors.inkMuted,
             )
         }
         if (friends.isEmpty()) {
@@ -120,40 +129,62 @@ fun FriendsScreen(
 }
 
 @Composable
-private fun MyCodeCard(myCode: String?) {
+private fun MyCodeCard(
+    myCode: String?,
+    onCodeShared: () -> Unit,
+) {
     val context = LocalContext.current
     OffsetCard(background = QuizColors.paper2) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
-                text = "ВАШ КОД ДРУГА",
+                text = "ТВОЙ КОД",
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,
                 letterSpacing = 1.5.sp,
-                color = QuizColors.ink.copy(alpha = 0.6f),
+                color = QuizColors.inkMuted,
             )
             Spacer(Modifier.height(8.dp))
             Text(
                 text = myCode ?: "недоступен — нужен интернет",
                 fontFamily = RussoOneFamily,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.MiddleEllipsis,
                 color = QuizColors.ink,
             )
             Spacer(Modifier.height(12.dp))
-            MangaButton(
-                label = "ПОДЕЛИТЬСЯ КОДОМ",
-                variant = if (myCode != null) MangaButtonVariant.Tint else MangaButtonVariant.Ghost,
-                onClick = {
-                    myCode?.let { code ->
-                        shareText(
-                            context = context,
-                            text = "Добавь меня в Аниме Квиз! Мой код друга:\n$code",
-                            chooserTitle = "Поделиться кодом",
-                        )
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                minHeight = 46.dp,
-            )
+            val clipboard = LocalClipboardManager.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MangaButton(
+                    label = "Отправить",
+                    enabled = myCode != null,
+                    onClick = {
+                        myCode?.let { code ->
+                            shareText(
+                                context = context,
+                                text = friendInviteText(code),
+                                chooserTitle = "Отправить код",
+                            )
+                            onCodeShared()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+                var copied by remember { mutableStateOf(false) }
+                MangaButton(
+                    label = if (copied) "Готово ✓" else "Копировать",
+                    variant = MangaButtonVariant.Ghost,
+                    enabled = myCode != null,
+                    onClick = {
+                        myCode?.let {
+                            clipboard.setText(AnnotatedString(it))
+                            copied = true
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -196,9 +227,9 @@ private fun AddFriendCard(
                     decorationBox = { inner ->
                         if (input.isEmpty()) {
                             Text(
-                                text = "Вставьте код друга",
+                                text = "Вставь код друга",
                                 fontSize = 14.sp,
-                                color = QuizColors.ink.copy(alpha = 0.35f),
+                                color = QuizColors.inkMuted,
                             )
                         }
                         inner()
@@ -211,24 +242,31 @@ private fun AddFriendCard(
                     text =
                         when (it) {
                             AddFriendResult.Ok -> "Друг добавлен ✓"
-                            AddFriendResult.NotFound -> "Игрок не найден. Проверьте код."
-                            AddFriendResult.Self -> "Это ваш собственный код 🙂"
-                            AddFriendResult.Offline -> "Нет соединения. Попробуйте позже."
+                            AddFriendResult.NotFound -> "Игрок не найден. Проверь код."
+                            AddFriendResult.Self -> "Это твой собственный код"
+                            AddFriendResult.Offline -> "Нет соединения. Попробуй позже."
                         },
-                    fontSize = 12.sp,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color =
-                        if (it == AddFriendResult.Ok) QuizColors.success else QuizColors.error,
+                    color = if (it == AddFriendResult.Ok) QuizColors.modeEasy else QuizColors.modeShit,
                 )
             }
             Spacer(Modifier.height(12.dp))
-            MangaButton(
-                label = "ДОБАВИТЬ",
-                variant = if (input.isNotBlank()) MangaButtonVariant.Tint else MangaButtonVariant.Ghost,
-                onClick = onAdd,
-                modifier = Modifier.fillMaxWidth(),
-                minHeight = 46.dp,
-            )
+            val clipboard = LocalClipboardManager.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MangaButton(
+                    label = "Вставить",
+                    variant = MangaButtonVariant.Ghost,
+                    onClick = { clipboard.getText()?.let { onInputChange(friendCodeFrom(it.text)) } },
+                    modifier = Modifier.weight(1f),
+                )
+                MangaButton(
+                    label = "Добавить",
+                    enabled = input.isNotBlank(),
+                    onClick = onAdd,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
@@ -239,16 +277,26 @@ private fun FriendRow(
     myBestScore: Int,
     onRemove: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(end = QuizShadows.small, bottom = QuizShadows.small)
-                .clip(shape)
-                .background(Color.White)
-                .border(QuizStrokes.panel, QuizColors.ink, shape),
-    ) {
+    var askRemove by remember { mutableStateOf(false) }
+    if (askRemove) {
+        MangaDialog(
+            title = "Удалить из друзей?",
+            body = "${friend.name} пропадёт из списка. Вернуть можно только по коду.",
+            onDismiss = { askRemove = false },
+        ) {
+            MangaButton(label = "Оставить", onClick = { askRemove = false }, modifier = Modifier.fillMaxWidth())
+            MangaButton(
+                label = "Удалить",
+                variant = MangaButtonVariant.Ghost,
+                onClick = {
+                    askRemove = false
+                    onRemove()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    OffsetCard(background = Color.White) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -281,8 +329,8 @@ private fun FriendRow(
                 )
                 Text(
                     text = comparisonLabel(friend.bestScore, myBestScore),
-                    fontSize = 12.sp,
-                    color = QuizColors.ink.copy(alpha = 0.65f),
+                    fontSize = 13.sp,
+                    color = QuizColors.inkMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -290,11 +338,9 @@ private fun FriendRow(
             Box(
                 modifier =
                     Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(QuizColors.paper2)
-                        .border(QuizStrokes.regular, QuizColors.ink, CircleShape)
-                        .clickable(onClick = onRemove),
+                        .clickable(role = Role.Button, onClick = { askRemove = true }),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -302,7 +348,7 @@ private fun FriendRow(
                     imageVector = MangaIcons.Close,
                     contentDescription = "Удалить друга",
                     tint = QuizColors.ink,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -316,8 +362,8 @@ private fun comparisonLabel(
     if (friendScore == null) return "Рекорд скрыт"
     val diff = friendScore - myBestScore
     return when {
-        diff > 0 -> "Рекорд $friendScore · впереди вас на $diff"
-        diff < 0 -> "Рекорд $friendScore · вы впереди на ${-diff}"
+        diff > 0 -> "Рекорд $friendScore · впереди тебя на $diff"
+        diff < 0 -> "Рекорд $friendScore · ты впереди на ${-diff}"
         else -> "Рекорд $friendScore · ничья"
     }
 }
@@ -327,16 +373,19 @@ private fun OffsetCard(
     background: Color,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(end = QuizShadows.small, bottom = QuizShadows.small)
-                .clip(shape)
-                .background(background)
-                .border(QuizStrokes.panel, QuizColors.ink, shape),
-    ) {
-        content()
-    }
+    MangaPanel(
+        modifier = Modifier.fillMaxWidth(),
+        background = background,
+        shadowOffset = QuizShadows.medium,
+        contentPadding = 0.dp,
+        content = content,
+    )
 }
+
+/** The code out of whatever was copied: the code itself or the whole invitation around it. */
+internal fun friendCodeFrom(text: String): String =
+    text.split(Regex("\\s+")).firstOrNull { CODE.matches(it) }
+        ?: text.filter { it.isLetterOrDigit() }.take(MAX_CODE_LENGTH)
+
+private const val MAX_CODE_LENGTH = 64
+private val CODE = Regex("[A-Za-z0-9]{20,}")

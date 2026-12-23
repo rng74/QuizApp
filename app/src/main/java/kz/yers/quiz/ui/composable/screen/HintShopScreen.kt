@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,24 +34,27 @@ import kz.yers.quiz.ui.composable.hints.RewardedAdEffect
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
 import kz.yers.quiz.ui.composable.manga.MangaIcons
+import kz.yers.quiz.ui.composable.manga.MangaPanel
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
 import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
 import kz.yers.quiz.ui.theme.RussoOneFamily
 import kz.yers.quiz.utils.formatCoins
+import kz.yers.quiz.utils.plural
 
 private data class HintMeta(
     val type: HintType,
     val title: String,
     val desc: String,
+    val icon: ImageVector,
 )
 
 private val HINTS =
     listOf(
-        HintMeta(HintType.FIFTY_FIFTY, "50 : 50", "Убирает два неверных ответа"),
-        HintMeta(HintType.REVEAL_LETTER, "Буква", "Открывает первую букву ответа"),
-        HintMeta(HintType.SKIP, "Пропуск", "Пропустить трек без штрафа"),
+        HintMeta(HintType.FIFTY_FIFTY, "50 / 50", "Убирает два неверных ответа", MangaIcons.Lightning),
+        HintMeta(HintType.REVEAL_LETTER, "Буква", "Открывает первую букву ответа", MangaIcons.Star),
+        HintMeta(HintType.SKIP, "Пропуск", "Пропускает трек без штрафа", MangaIcons.ChevronRight),
     )
 
 @Composable
@@ -60,7 +65,7 @@ fun HintShopScreen(
     onBuyWithCoins: (HintType) -> Unit,
     onWatchAd: (HintType) -> Unit,
     onAdReward: () -> Unit,
-    onAdDismiss: () -> Unit,
+    onAdDismiss: (unavailable: Boolean) -> Unit,
 ) {
     Column(
         modifier =
@@ -72,6 +77,11 @@ fun HintShopScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         BalanceCard(coins)
+        Text(
+            text = "Монеты дают за верные ответы, дневной вызов и серию дней.",
+            fontSize = 14.sp,
+            color = QuizColors.inkMuted,
+        )
         HINTS.forEach { meta ->
             HintCard(
                 meta = meta,
@@ -85,6 +95,7 @@ fun HintShopScreen(
 
     RewardedAdEffect(
         active = pendingAdType != null,
+        placement = "shop",
         onReward = onAdReward,
         onDismiss = onAdDismiss,
     )
@@ -116,14 +127,14 @@ private fun BalanceCard(coins: Int) {
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "ВАШ БАЛАНС",
+                    text = "ТВОИ МОНЕТЫ",
                     fontWeight = FontWeight.Bold,
                     fontSize = 11.sp,
                     letterSpacing = 1.5.sp,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
+                    color = QuizColors.inkMuted,
                 )
                 Text(
-                    text = "${formatCoins(coins)} монет",
+                    text = formatCoins(coins),
                     fontFamily = RussoOneFamily,
                     fontSize = 22.sp,
                     color = QuizColors.ink,
@@ -145,7 +156,16 @@ private fun HintCard(
     val canAfford = coins >= price
     OffsetBox(background = Color.White) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    imageVector = meta.icon,
+                    contentDescription = null,
+                    tint = QuizColors.ink,
+                    modifier = Modifier.size(28.dp),
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = meta.title.uppercase(),
@@ -156,8 +176,8 @@ private fun HintCard(
                     )
                     Text(
                         text = meta.desc,
-                        fontSize = 12.sp,
-                        color = QuizColors.ink.copy(alpha = 0.6f),
+                        fontSize = 13.sp,
+                        color = QuizColors.inkMuted,
                     )
                 }
                 Box(
@@ -168,7 +188,7 @@ private fun HintCard(
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
-                        text = "× $owned",
+                        text = "есть: $owned",
                         fontFamily = RussoOneFamily,
                         fontSize = 13.sp,
                         color = Color.White,
@@ -178,18 +198,34 @@ private fun HintCard(
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MangaButton(
-                    label = "$price МОНЕТ",
-                    variant = if (canAfford) MangaButtonVariant.Tint else MangaButtonVariant.Ghost,
+                    label = price.toString(),
+                    enabled = canAfford,
+                    leadingIcon = {
+                        Icon(
+                            imageVector = MangaIcons.Coin,
+                            contentDescription = "Купить за монеты",
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
                     onClick = onBuyWithCoins,
                     modifier = Modifier.weight(1f),
-                    minHeight = 46.dp,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
                 )
                 MangaButton(
-                    label = "РЕКЛАМА",
+                    label = "▶ Бесплатно",
                     variant = MangaButtonVariant.Ghost,
                     onClick = onWatchAd,
                     modifier = Modifier.weight(1f),
-                    minHeight = 46.dp,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                )
+            }
+            if (!canAfford) {
+                Spacer(Modifier.height(6.dp))
+                val missing = price - coins
+                Text(
+                    text = "Не хватает $missing ${plural(missing, "монеты", "монет", "монет")}",
+                    fontSize = 13.sp,
+                    color = QuizColors.inkMuted,
                 )
             }
         }
@@ -201,16 +237,11 @@ private fun OffsetBox(
     background: Color,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(end = QuizShadows.small, bottom = QuizShadows.small)
-                .clip(shape)
-                .background(background)
-                .border(QuizStrokes.panel, QuizColors.ink, shape),
-    ) {
-        content()
-    }
+    MangaPanel(
+        modifier = Modifier.fillMaxWidth(),
+        background = background,
+        shadowOffset = QuizShadows.medium,
+        contentPadding = 0.dp,
+        content = content,
+    )
 }

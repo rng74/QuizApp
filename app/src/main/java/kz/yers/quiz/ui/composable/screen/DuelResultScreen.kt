@@ -1,5 +1,6 @@
 package kz.yers.quiz.ui.composable.screen
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,23 +16,31 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kz.yers.quiz.R
@@ -39,9 +48,9 @@ import kz.yers.quiz.model.DuelState
 import kz.yers.quiz.ui.composable.manga.ImpactText
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
+import kz.yers.quiz.ui.composable.manga.MangaDialog
 import kz.yers.quiz.ui.composable.manga.MangaIcons
 import kz.yers.quiz.ui.composable.manga.MangaPanel
-import kz.yers.quiz.ui.theme.BangersFamily
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
@@ -65,9 +74,33 @@ fun DuelResultScreen(
 ) {
     val both = state.bothFinished
     val winnerIndex = state.winnerIndex
+
+    var askLeave by remember { mutableStateOf(false) }
+    val leave = { if (!both) askLeave = true else onExit() }
+    BackHandler { leave() }
+    if (askLeave) {
+        MangaDialog(
+            title = "Выйти из дуэли?",
+            body = "Соперник ещё не доиграл, и его результат сюда уже не придёт.",
+            onDismiss = { askLeave = false },
+        ) {
+            MangaButton(
+                label = "Остаться",
+                onClick = { askLeave = false },
+                modifier = Modifier.fillMaxWidth(),
+                minHeight = 56.dp,
+            )
+            MangaButton(
+                label = "Выйти",
+                variant = MangaButtonVariant.Ghost,
+                onClick = onExit,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
     val title =
         when {
-            !both -> "ГОТОВО"
+            !both -> "ГОТОВО!"
             winnerIndex == 0 -> "ПОБЕДА!"
             winnerIndex == 1 -> "ПОРАЖЕНИЕ"
             else -> "НИЧЬЯ"
@@ -78,14 +111,15 @@ fun DuelResultScreen(
             Modifier
                 .fillMaxSize()
                 .background(QuizColors.paper)
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.Center) {
             Image(
-                modifier = Modifier.height(180.dp).fillMaxWidth().padding(top = 16.dp),
-                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.height(130.dp).fillMaxWidth(),
+                contentScale = ContentScale.Fit,
                 painter = painterResource(id = R.drawable.burst),
                 contentDescription = null,
             )
@@ -102,7 +136,7 @@ fun DuelResultScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             PlayerScoreCard(
-                name = "Вы",
+                name = "Ты",
                 score = state.myScore,
                 isWinner = both && winnerIndex == 0,
                 accent = QuizColors.modeEasy,
@@ -135,8 +169,8 @@ fun DuelResultScreen(
                             "Ждём результат соперника…"
                         },
                     fontFamily = RussoOneFamily,
-                    fontSize = 12.sp,
-                    color = QuizColors.ink.copy(alpha = 0.7f),
+                    fontSize = 14.sp,
+                    color = QuizColors.inkMuted,
                 )
             }
         }
@@ -153,7 +187,7 @@ fun DuelResultScreen(
         MangaButton(
             label = "В МЕНЮ",
             variant = MangaButtonVariant.Ghost,
-            onClick = onExit,
+            onClick = leave,
             modifier = Modifier.fillMaxWidth(),
             minHeight = 48.dp,
         )
@@ -176,7 +210,7 @@ private fun PlayerScoreCard(
         contentPadding = 16.dp,
     ) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
@@ -190,7 +224,7 @@ private fun PlayerScoreCard(
             ) {
                 Text(
                     text = name.firstOrNull()?.uppercase() ?: "?",
-                    fontFamily = BangersFamily,
+                    fontFamily = RussoOneFamily,
                     fontSize = 24.sp,
                     color = Color.White,
                     textAlign = TextAlign.Center,
@@ -201,16 +235,16 @@ private fun PlayerScoreCard(
             Text(
                 text = name.uppercase(),
                 fontFamily = RussoOneFamily,
-                fontSize = 12.sp,
-                letterSpacing = 1.sp,
+                fontSize = 14.sp,
                 color = QuizColors.ink,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 text = if (waiting || score == null) "…" else score.toString(),
-                fontFamily = BangersFamily,
+                fontFamily = RussoOneFamily,
                 fontSize = 44.sp,
                 color = if (isWinner) QuizColors.accentBlue else QuizColors.ink,
                 fontWeight = FontWeight.Normal,
@@ -229,7 +263,7 @@ private fun PlayerScoreCard(
                         Icon(
                             imageVector = MangaIcons.Star,
                             contentDescription = null,
-                            tint = QuizColors.streakFire,
+                            tint = QuizColors.ink,
                             modifier = Modifier.size(14.dp),
                         )
                         Text(
@@ -237,7 +271,7 @@ private fun PlayerScoreCard(
                             fontFamily = RussoOneFamily,
                             fontSize = 11.sp,
                             letterSpacing = 0.5.sp,
-                            color = QuizColors.streakFire,
+                            color = QuizColors.ink,
                             maxLines = 1,
                             textAlign = TextAlign.Center,
                             style = BadgeGlyphStyle,

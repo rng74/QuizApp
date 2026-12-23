@@ -4,11 +4,13 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.googlefonts.Font
 import androidx.compose.ui.text.googlefonts.GoogleFont
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kz.yers.quiz.R
 import kz.yers.quiz.model.LocalA11y
@@ -20,19 +22,14 @@ private val provider =
         certificates = R.array.com_google_android_gms_fonts_certs,
     )
 
-private val bangersFont = GoogleFont("Bangers")
-private val russoOneFont = GoogleFont("Russo One")
 private val lexendFont = GoogleFont("Lexend")
 
-val BangersFamily =
-    FontFamily(
-        Font(googleFont = bangersFont, fontProvider = provider, weight = FontWeight.Normal),
-    )
-
-val RussoOneFamily =
-    FontFamily(
-        Font(googleFont = russoOneFont, fontProvider = provider, weight = FontWeight.Normal),
-    )
+/**
+ * The display face for every headline. Bundled rather than downloaded: phones without Google
+ * services would otherwise fall back to the thin system font. (Bangers, used before for the
+ * loudest titles, has no Cyrillic letters at all.)
+ */
+val RussoOneFamily = FontFamily(Font(R.font.russo_one, FontWeight.Normal))
 
 /**
  * Lexend — Google Font designed for reading-friendliness; standing in for OpenDyslexic which is
@@ -74,17 +71,19 @@ fun buildQuizTypography(
     )
 
     return Typography(
-        // Bangers — display / impact (NOT scaled)
-        displayLarge = TextStyle(BangersFamily, 48, 48, 1f),
-        displayMedium = TextStyle(BangersFamily, 36, 36, 1f),
-        displaySmall = TextStyle(BangersFamily, 28, 32, 1f),
-        // Russo One — sections (NOT scaled)
+        // Display / impact (NOT scaled)
+        displayLarge = TextStyle(RussoOneFamily, 48, 48, 1f),
+        displayMedium = TextStyle(RussoOneFamily, 36, 36, 1f),
+        displaySmall = TextStyle(RussoOneFamily, 28, 32, 1f),
+        // Sections (NOT scaled)
         headlineLarge = TextStyle(RussoOneFamily, 24, 28, 1f),
         headlineMedium = TextStyle(RussoOneFamily, 20, 24, 1f),
         headlineSmall = TextStyle(RussoOneFamily, 16, 20, 0.5f),
         titleLarge = TextStyle(RussoOneFamily, 16, 20, 0.5f),
         // Body — scaled + optionally Lexend
-        bodyLarge = body(16, 24, 0.5f),
+        // Also the default for every Text without a style, so the line height must follow whatever
+        // size that Text asks for.
+        bodyLarge = body(16, 24, 0f).copy(lineHeight = 1.3.em),
         bodyMedium = body(14, 20, 0.25f),
         labelLarge = body(14, 18, 0.5f, FontWeight.Bold),
         labelMedium = body(11, 14, 1f, FontWeight.Bold),

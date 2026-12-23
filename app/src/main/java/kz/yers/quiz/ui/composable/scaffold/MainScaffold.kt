@@ -21,11 +21,16 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +42,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,7 +56,6 @@ import kz.yers.quiz.ui.composable.manga.mangaClickable
 import kz.yers.quiz.ui.composable.manga.mangaPressNudge
 import kz.yers.quiz.ui.composable.manga.mangaPressShadow
 import kz.yers.quiz.ui.composable.manga.rememberMangaPressState
-import kz.yers.quiz.ui.theme.BangersFamily
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
 import kz.yers.quiz.ui.theme.QuizStrokes
@@ -62,10 +69,6 @@ private val ROOT_ROUTES =
 
 /** Screens that get the pinned bottom navigation (root-level destinations). */
 private fun String?.isRootTab(): Boolean = this in ROOT_ROUTES
-
-/** Root screens whose top app bar is owned by the scaffold (the two we redesigned). */
-private fun String?.scaffoldOwnsTopBar(): Boolean =
-    this == Routes.MENU || this == Routes.LEADERBOARD
 
 /** Pushed screens get the scaffold's back+title bar (no bottom nav). */
 private fun String?.isPushed(): Boolean =
@@ -81,6 +84,15 @@ private fun String?.pushedTitle(): String =
         else -> ""
     }
 
+private fun String?.rootTitle(): String =
+    when (this) {
+        Routes.DAILY -> "ДНЕВНОЙ"
+        Routes.DUEL_SETUP -> "ДУЭЛЬ"
+        Routes.LEADERBOARD -> "ТОП"
+        Routes.PROFILE -> "ПРОФИЛЬ"
+        else -> "АНИМЕ КВИЗ!"
+    }
+
 private fun String?.activeTab(): Tab? =
     when (this) {
         Routes.MENU -> Tab.HOME
@@ -93,13 +105,9 @@ private fun String?.activeTab(): Tab? =
 
 /**
  * Navigation-contract shell. Three archetypes drive the chrome:
- *  - Root tab → scaffold top bar (Home/Leaderboard only) + pinned bottom nav.
- *  - Pushed → scaffold back+title bar, no bottom nav (Settings).
+ *  - Root tab → one shared top bar (coins, title, inbox, settings) + pinned bottom nav.
+ *  - Pushed → back + title bar, no bottom nav (Settings, Shop, Friends, inbox).
  *  - Immersive → no scaffold chrome; the screen owns its own header (Quiz).
- *
- * Daily/Duel/Profile are root tabs (bottom nav shows) but keep their bespoke in-screen
- * headers — their v2-manga designs are not the "coins · brand" pattern. Tracked in
- * V2_REDESIGN_PLAN.md.
  */
 @Composable
 fun MainScaffold(
@@ -119,14 +127,17 @@ fun MainScaffold(
     val enterDur = if (reduceMotion) 0 else 220
     val exitDur = if (reduceMotion) 0 else 200
     val fadeOutDur = if (reduceMotion) 0 else 160
+    // The bar slides out with the title it had, not with the next screen's.
+    var shownTitle by remember { mutableStateOf(currentRoute.rootTitle()) }
+    if (currentRoute.isRootTab()) shownTitle = currentRoute.rootTitle()
     Column(modifier = Modifier.fillMaxSize().background(QuizColors.paper)) {
         AnimatedVisibility(
-            visible = currentRoute.scaffoldOwnsTopBar(),
+            visible = currentRoute.isRootTab(),
             enter = expandVertically(animationSpec = tween(enterDur)) + fadeIn(tween(enterDur)),
             exit = shrinkVertically(animationSpec = tween(exitDur)) + fadeOut(tween(fadeOutDur)),
         ) {
             RootTopBar(
-                isLeaderboard = currentRoute == Routes.LEADERBOARD,
+                title = shownTitle,
                 coins = coins,
                 notifCount = notifCount,
                 onOpenSettings = onOpenSettings,
@@ -141,7 +152,9 @@ fun MainScaffold(
         ) {
             PushedTopBar(title = currentRoute.pushedTitle(), onBack = onBack)
         }
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+        // On root tabs the bottom bar already clears the system navigation bar.
+        val bottomInset = if (currentRoute.isRootTab()) Modifier else Modifier.navigationBarsPadding()
+        Box(modifier = Modifier.fillMaxWidth().weight(1f).then(bottomInset)) {
             content()
         }
         AnimatedVisibility(
@@ -156,7 +169,7 @@ fun MainScaffold(
 
 @Composable
 private fun RootTopBar(
-    isLeaderboard: Boolean,
+    title: String,
     coins: Int,
     notifCount: Int,
     onOpenSettings: () -> Unit,
@@ -192,36 +205,34 @@ private fun RootTopBar(
                 .heightIn(min = 52.dp)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         CoinsPill(coins = coins, onClick = onOpenShop)
         Text(
-            text = if (isLeaderboard) "ТОП ИГРОКОВ" else "АНИМЕ КВИЗ!",
+            text = title,
             modifier = Modifier.weight(1f).rotate(-1f),
-            fontFamily = BangersFamily,
-            fontSize = 20.sp,
-            letterSpacing = 1.5.sp,
+            fontFamily = RussoOneFamily,
+            fontSize = 19.sp,
+            maxLines = 1,
             color = QuizColors.ink,
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             style =
                 TextStyle(
                     shadow =
                         Shadow(
-                            color = if (isLeaderboard) QuizColors.hintPurple else QuizColors.tint,
+                            color = QuizColors.tint,
                             offset = Offset(3f, 3f),
                             blurRadius = 0f,
                         ),
                 ),
         )
-        if (!isLeaderboard) {
-            IconBtn(
-                icon = MangaIcons.Bell,
-                badge = notifCount,
-                contentDescription =
-                    if (notifCount > 0) "Уведомления: $notifCount непрочитанных" else "Уведомления",
-                onClick = onOpenNotifications,
-            )
-        }
+        IconBtn(
+            icon = MangaIcons.Bell,
+            badge = notifCount,
+            contentDescription =
+                if (notifCount > 0) "Уведомления: $notifCount непрочитанных" else "Уведомления",
+            onClick = onOpenNotifications,
+        )
         IconBtn(
             icon = MangaIcons.Settings,
             badge = 0,
@@ -309,6 +320,7 @@ private fun CoinsPill(
                     .background(Brush.linearGradient(listOf(QuizColors.coinLight, QuizColors.coinDeep)))
                     .border(QuizStrokes.regular, QuizColors.ink, shape)
                     .mangaClickable(press, onClick = onClick)
+                    .semantics(mergeDescendants = true) { contentDescription = "Монеты: $coins, открыть магазин" }
                     .padding(horizontal = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -375,17 +387,17 @@ private fun IconBtn(
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
-                        .size(14.dp)
+                        .size(18.dp)
                         .clip(CircleShape)
                         .background(QuizColors.streakFire)
                         .border(1.5.dp, QuizColors.ink, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = badge.toString(),
+                    text = if (badge > 9) "9+" else badge.toString(),
                     fontWeight = FontWeight.Bold,
-                    fontSize = 8.sp,
-                    color = Color.White,
+                    fontSize = 11.sp,
+                    color = QuizColors.ink,
                 )
             }
         }
@@ -423,7 +435,7 @@ private fun BottomNav(
     ) {
         NavItem("Главная", MangaIcons.Home, active == Tab.HOME, Modifier.weight(1f)) { onTab(0) }
         NavItem("Дневной", MangaIcons.Daily, active == Tab.DAILY, Modifier.weight(1f)) { onTab(1) }
-        NavItem("Дуэль", MangaIcons.Versus, active == Tab.DUEL, Modifier.weight(1f)) { onTab(2) }
+        NavItem("Дуэль", MangaIcons.Swords, active == Tab.DUEL, Modifier.weight(1f)) { onTab(2) }
         NavItem("Топ", MangaIcons.Leaderboard, active == Tab.TOP, Modifier.weight(1f)) { onTab(3) }
         NavItem("Профиль", MangaIcons.Profile, active == Tab.PROFILE, Modifier.weight(1f)) { onTab(4) }
     }
@@ -441,11 +453,16 @@ private fun NavItem(
     Column(
         modifier =
             modifier
-                .mangaClickable(press, onClick = onClick)
-                .mangaPressNudge(press)
+                .selectable(
+                    selected = selected,
+                    interactionSource = press.interactionSource,
+                    indication = null,
+                    role = Role.Tab,
+                    onClick = onClick,
+                ).mangaPressNudge(press)
                 .drawBehind {
                     if (!selected) return@drawBehind
-                    val insetX = 6.dp.toPx()
+                    val insetX = 1.dp.toPx()
                     val insetY = 2.dp.toPx()
                     val w = size.width - insetX * 2
                     val h = size.height + insetY * 2
@@ -466,15 +483,15 @@ private fun NavItem(
     ) {
         Icon(
             imageVector = icon,
-            contentDescription = label,
+            contentDescription = null,
             tint = if (selected) Color.White else QuizColors.ink,
             modifier = Modifier.size(22.dp),
         )
         Text(
             text = label.uppercase(),
             fontWeight = FontWeight.Bold,
-            fontSize = 9.sp,
-            letterSpacing = 0.8.sp,
+            fontSize = 11.sp,
+            maxLines = 1,
             color = if (selected) Color.White else QuizColors.ink,
         )
     }

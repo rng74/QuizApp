@@ -4,10 +4,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
@@ -22,6 +27,7 @@ import kz.yers.quiz.data.analytics.Analytics
 import kz.yers.quiz.data.analytics.Events
 import kz.yers.quiz.data.analytics.Params
 import kz.yers.quiz.model.AppState
+import kz.yers.quiz.ui.composable.PlayerNameDialog
 import kz.yers.quiz.ui.composable.hints.findActivity
 import kz.yers.quiz.ui.composable.scaffold.MainScaffold
 import kz.yers.quiz.ui.composable.screen.DailyChallengeScreen
@@ -40,6 +46,7 @@ import kz.yers.quiz.ui.composable.screen.QuizScreen
 import kz.yers.quiz.ui.composable.screen.ResultScreen
 import kz.yers.quiz.ui.composable.screen.SettingsActions
 import kz.yers.quiz.ui.composable.screen.SettingsScreen
+import kz.yers.quiz.ui.theme.QuizColors
 import org.koin.compose.koinInject
 
 @Composable
@@ -51,8 +58,51 @@ fun AppNavHost(
     val needsOnboarding by viewModel.needsOnboarding
     val onboardingResolved by viewModel.onboardingResolved
 
-    LaunchedEffect(needsOnboarding, onboardingResolved, appState) {
-        if (!onboardingResolved) return@LaunchedEffect
+    // System-back semantics per the navigation contract:
+    //  - Home (Menu): not handled → default → exit app.
+    //  - Other root tabs + Settings: → Home.
+    //  - Quiz: handled inside QuizScreen (forfeit confirm).
+    //  - Loading/Result/Duel transient: → sensible parent.
+    // Between-run interstitial: shown (if the frequency cap allows) as the player leaves the
+    // result screen, never on top of it — the score reveal stays uninterrupted.
+    val ads: AdsManager = koinInject()
+    val hostActivity = LocalContext.current.findActivity()
+    val leaveResult: (() -> Unit) -> Unit = { next ->
+        // A notification tapped over the ad may already have opened another screen.
+        val leave = { if (viewModel.appState.value == AppState.Result) next() }
+        if (hostActivity == null) leave() else ads.maybeShowInterstitial(hostActivity, leave)
+    }
+
+    // The duel lobby and result, like the quiz, ask before leaving.
+    val asksItself = appState is AppState.Quiz || appState == AppState.DuelHandoff || appState == AppState.DuelResult
+    BackHandler(enabled = appState != AppState.Menu && !asksItself) {
+        when (appState) {
+            AppState.Loading -> viewModel.abortQuiz()
+            AppState.Result -> leaveResult(viewModel::resetQuiz)
+            else -> viewModel.closePushed()
+        }
+    }
+
+    val currentRoute by navController.currentBackStackEntryAsState()
+    val analytics: Analytics = koinInject()
+
+    // Fire screen_view exactly once per route change. Firebase keys engagement
+    // time + bounce off this; not deduping would inflate counts on recomposition.
+    LaunchedEffect(currentRoute?.destination?.route) {
+        currentRoute?.destination?.route?.let { route ->
+            analytics.screenView(route)
+        }
+    }
+
+    // Otherwise Home flashes before the onboarding, and rearranges itself for a returning player.
+    if (!onboardingResolved) {
+        Box(Modifier.fillMaxSize().background(QuizColors.paper))
+        return
+    }
+    val startRoute = rememberSaveable { if (needsOnboarding) Routes.ONBOARDING else Routes.MENU }
+
+    // Below the gate on purpose: it must never run before NavHost has set the graph.
+    LaunchedEffect(needsOnboarding, appState) {
         val target =
             when {
                 needsOnboarding -> Routes.ONBOARDING
@@ -82,39 +132,6 @@ fun AppNavHost(
         }
     }
 
-    // System-back semantics per the navigation contract:
-    //  - Home (Menu): not handled → default → exit app.
-    //  - Other root tabs + Settings: → Home.
-    //  - Quiz: handled inside QuizScreen (forfeit confirm).
-    //  - Loading/Result/Duel transient: → sensible parent.
-    // Between-run interstitial: shown (if the frequency cap allows) as the player leaves the
-    // result screen, never on top of it — the score reveal stays uninterrupted.
-    val ads: AdsManager = koinInject()
-    val hostActivity = LocalContext.current.findActivity()
-    val leaveResult: (() -> Unit) -> Unit = { next ->
-        if (hostActivity == null) next() else ads.maybeShowInterstitial(hostActivity, next)
-    }
-
-    BackHandler(enabled = appState != AppState.Menu && appState !is AppState.Quiz) {
-        when (appState) {
-            AppState.Loading -> viewModel.abortQuiz()
-            AppState.Result -> leaveResult(viewModel::resetQuiz)
-            AppState.DuelHandoff, AppState.DuelResult -> viewModel.exitDuel()
-            else -> viewModel.backToMenu()
-        }
-    }
-
-    val currentRoute by navController.currentBackStackEntryAsState()
-    val analytics: Analytics = koinInject()
-
-    // Fire screen_view exactly once per route change. Firebase keys engagement
-    // time + bounce off this; not deduping would inflate counts on recomposition.
-    LaunchedEffect(currentRoute?.destination?.route) {
-        currentRoute?.destination?.route?.let { route ->
-            analytics.screenView(route)
-        }
-    }
-
     MainScaffold(
         currentRoute = currentRoute?.destination?.route,
         coins = viewModel.coins.intValue,
@@ -131,11 +148,11 @@ fun AppNavHost(
         onOpenSettings = viewModel::openSettings,
         onOpenShop = viewModel::openShop,
         onOpenNotifications = viewModel::openNotifications,
-        onBack = viewModel::backToMenu,
+        onBack = viewModel::onBarBack,
     ) {
         NavHost(
             navController = navController,
-            startDestination = Routes.MENU,
+            startDestination = startRoute,
             modifier = Modifier.fillMaxSize(),
             enterTransition = { fadeIn(tween(200)) },
             exitTransition = { fadeOut(tween(160)) },
@@ -143,17 +160,22 @@ fun AppNavHost(
             popExitTransition = { fadeOut(tween(160)) },
         ) {
             composable(Routes.ONBOARDING) {
-                OnboardingScreen(onFinish = viewModel::completeOnboarding)
+                OnboardingScreen(
+                    onPlay = { viewModel.completeOnboarding(play = true) },
+                    onSkip = { viewModel.completeOnboarding(play = false) },
+                )
             }
             composable(Routes.MENU) {
-                val highScore by viewModel.highScore
                 GameModeMenuScreen(
-                    highScore = highScore,
                     streakDays = viewModel.streakDays.intValue,
                     bestScoreByMode = viewModel.bestScoreByMode.value,
                     recordModeJustSet = viewModel.recordModeJustSet.value,
                     dailyStats = viewModel.dailyState.value.liveStats,
+                    dailyAttempt = viewModel.dailyState.value.attempt,
+                    playedToday = viewModel.dailyState.value.let { it.epochDay != 0L && it.lastPlayedDay >= it.epochDay },
                     onGameModeSelected = viewModel::startQuiz,
+                    lastMode = viewModel.lastMode.value,
+                    onPlayDaily = viewModel::startDailyRun,
                     onOpenDaily = viewModel::openDaily,
                     onOpenDuel = viewModel::openDuelSetup,
                 )
@@ -164,6 +186,7 @@ fun AppNavHost(
                     selectedMode = viewModel.leaderboardMode.value,
                     onSelectMode = viewModel::selectLeaderboardMode,
                     onRetry = viewModel::loadLeaderboard,
+                    onPlay = viewModel::startQuiz,
                 )
             }
             composable(Routes.LOADING) {
@@ -185,7 +208,9 @@ fun AppNavHost(
                     timeRemaining = timeRemaining,
                     maxTime = viewModel.maxTimePerQuestion,
                     score = score,
-                    streak = state.currentQuestionIndex + 1,
+                    questionNumber = state.currentQuestionIndex + 1,
+                    correctInRow = viewModel.correctInRow.intValue,
+                    lastPoints = viewModel.lastPoints.intValue,
                     totalQuestions = totalQuestions,
                     modeTint = viewModel.activeMode.value?.tint,
                     isPosterEnabled = isPosterEnabled,
@@ -203,14 +228,19 @@ fun AppNavHost(
                     onAnswerSelected = viewModel::submitAnswer,
                     onNextQuestion = viewModel::moveToNextQuestion,
                     onPlaybackReady = viewModel::onPlaybackReady,
-                    onPlaybackError = {
-                        analytics.log(
-                            Events.QUIZ_PLAYBACK_ERROR,
-                            Params.MODE to (viewModel.activeMode.value?.name ?: "UNKNOWN"),
-                        )
-                        // A track that never loads must not leave the question without a clock.
-                        viewModel.onPlaybackReady()
-                    },
+                    onPlaybackFailed = viewModel::onPlaybackFailed,
+                    trackReady = viewModel.trackReady.value,
+                    trackProblem = viewModel.trackProblem.value,
+                    trackAttempt = viewModel.trackAttempt.intValue,
+                    trackSetFixed = viewModel.trackSetFixed,
+                    onRetryTrack = viewModel::retryTrack,
+                    onPlayWithoutTrack = viewModel::playWithoutTrack,
+                    onFinishWithoutTrack = viewModel::finishWithoutTrack,
+                    quitWarning = viewModel.quitWarning,
+                    quitIsFree = viewModel.quitIsFree,
+                    exitAsked = viewModel.exitAsked.value,
+                    onAskExit = viewModel::askToExit,
+                    onDismissExit = viewModel::dismissExit,
                     onUseHint = viewModel::useHint,
                     onRequestAd = viewModel::requestRewardedAd,
                     onAdComplete = viewModel::completeRewardedAd,
@@ -222,13 +252,23 @@ fun AppNavHost(
                 ResultScreen(
                     score = viewModel.score.intValue,
                     modeTint = viewModel.activeMode.value?.tint,
-                    modeDisplayName = viewModel.activeMode.value?.displayName,
+                    modeDisplayName = viewModel.activeMode.value?.shortLabel,
+                    modeBest = viewModel.activeMode.value?.let { viewModel.bestScoreByMode.value[it] } ?: 0,
+                    isModeRecord = viewModel.recordModeJustSet.value != null,
+                    streakDays = viewModel.streakDays.intValue,
                     isNewRecord = viewModel.isNewRecord.value,
                     isDaily = viewModel.resultWasDaily.value,
                     coinsEarned = viewModel.lastRunCoins.intValue,
-                    correctCount = viewModel.lastRunCorrect.intValue,
-                    totalQuestions = viewModel.lastRunTotal.intValue,
-                    needToAskReview = viewModel.tries == 3,
+                    marks = viewModel.lastRunMarks.value,
+                    onShared = { kind ->
+                        analytics.log(
+                            Events.SHARE_RESULT,
+                            Params.SHARE_KIND to kind,
+                            Params.SOURCE to if (viewModel.resultWasDaily.value) "daily" else "result",
+                        )
+                    },
+                    // Ask at a good moment, and only someone who has played a few games.
+                    needToAskReview = viewModel.tries >= 3 && viewModel.isNewRecord.value,
                     onReviewSuccess = {},
                     onRestart = { leaveResult(viewModel::resetQuiz) },
                     onPlayAgain = {
@@ -238,6 +278,13 @@ fun AppNavHost(
                         }
                     },
                 )
+                if (viewModel.askName.value) {
+                    PlayerNameDialog(
+                        currentName = viewModel.userName.value,
+                        onSave = viewModel::saveUserName,
+                        onDismiss = viewModel::dismissNamePrompt,
+                    )
+                }
             }
             composable(Routes.DAILY) {
                 val state by viewModel.dailyState
@@ -248,7 +295,23 @@ fun AppNavHost(
             }
             composable(Routes.PROFILE) {
                 val state by viewModel.profileState
-                ProfileScreen(state = state, onOpenFriends = viewModel::openFriends)
+                var editName by rememberSaveable { mutableStateOf(false) }
+                ProfileScreen(
+                    state = state,
+                    onPlay = viewModel::backToMenu,
+                    onOpenFriends = viewModel::openFriends,
+                    onEditName = { editName = true },
+                )
+                if (editName) {
+                    PlayerNameDialog(
+                        currentName = viewModel.userName.value,
+                        onSave = {
+                            viewModel.saveUserName(it)
+                            editName = false
+                        },
+                        onDismiss = { editName = false },
+                    )
+                }
             }
             composable(Routes.FRIENDS) {
                 FriendsScreen(
@@ -260,6 +323,7 @@ fun AppNavHost(
                     onAddFriend = viewModel::addFriend,
                     onRemoveFriend = viewModel::removeFriend,
                     onClearStatus = viewModel::clearAddFriendStatus,
+                    onCodeShared = { analytics.log(Events.FRIEND_CODE_SHARED) },
                 )
             }
             composable(Routes.DUEL_SETUP) {
@@ -268,7 +332,6 @@ fun AppNavHost(
                     state = state,
                     onCreate = viewModel::createDuel,
                     onJoin = viewModel::joinDuel,
-                    onBack = viewModel::backToMenu,
                 )
             }
             composable(Routes.DUEL_HANDOFF) {
@@ -277,6 +340,7 @@ fun AppNavHost(
                     state = state,
                     onStart = viewModel::startDuelRound,
                     onExit = viewModel::exitDuel,
+                    onCodeShared = { analytics.log(Events.DUEL_CODE_SHARED) },
                 )
             }
             composable(Routes.DUEL_RESULT) {
@@ -292,12 +356,14 @@ fun AppNavHost(
                 val a11y by viewModel.a11y
                 val isPosterEnabled by viewModel.isPosterEnabled
                 val soundEnabled by viewModel.soundEnabled
+                var editName by rememberSaveable { mutableStateOf(false) }
                 SettingsScreen(
                     isPosterEnabled = isPosterEnabled,
                     soundEnabled = soundEnabled,
                     a11y = a11y,
                     actions =
                         SettingsActions(
+                            onEditName = { editName = true },
                             onPosterToggle = viewModel::setPosterEnabled,
                             onSoundToggle = viewModel::setSoundEnabled,
                             onReduceMotionToggle = viewModel::setReduceMotion,
@@ -310,8 +376,19 @@ fun AppNavHost(
                                 (settingsCtx as? android.app.Activity)?.let(AdsConsent::showPrivacyOptions)
                             },
                         ),
+                    userName = viewModel.userName.value,
                     showPrivacyOptions = AdsConsent.privacyOptionsRequired(settingsCtx),
                 )
+                if (editName) {
+                    PlayerNameDialog(
+                        currentName = viewModel.userName.value,
+                        onSave = {
+                            viewModel.saveUserName(it)
+                            editName = false
+                        },
+                        onDismiss = { editName = false },
+                    )
+                }
             }
             composable(Routes.NOTIFICATIONS) {
                 val ctx = androidx.compose.ui.platform.LocalContext.current

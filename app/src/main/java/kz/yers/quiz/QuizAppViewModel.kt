@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kz.yers.quiz.data.ads.AdsManager
 import kz.yers.quiz.data.analytics.Analytics
@@ -41,7 +43,9 @@ import kz.yers.quiz.data.remote.LeaderboardRepository
 import kz.yers.quiz.model.A11yState
 import kz.yers.quiz.model.Achievements
 import kz.yers.quiz.model.AddFriendResult
+import kz.yers.quiz.model.AnswerMark
 import kz.yers.quiz.model.AppState
+import kz.yers.quiz.model.DEFAULT_PLAYER_NAME
 import kz.yers.quiz.model.DailyAttemptSummary
 import kz.yers.quiz.model.DailyState
 import kz.yers.quiz.model.DuelPhase
@@ -57,11 +61,12 @@ import kz.yers.quiz.model.QuestionHintState
 import kz.yers.quiz.model.QuizQuestion
 import kz.yers.quiz.model.RecentGame
 import kz.yers.quiz.model.UserStats
+import kz.yers.quiz.model.cleanPlayerName
+import kz.yers.quiz.model.liveStreak
+import kz.yers.quiz.model.nextStreak
 import kz.yers.quiz.repo.AnimeRepository
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class QuizAppViewModel(
     private val repository: AnimeRepository,
@@ -82,6 +87,16 @@ class QuizAppViewModel(
     private var quizQuestions: List<QuizQuestion> = emptyList()
     private var runStartElapsedMs: Long = 0L
 
+    /** The day the run started on: a run that crosses midnight still belongs to it. */
+    private var runEpochDay: Long = 0L
+
+    /** Loads the questions of a starting run; cancelled when the player backs out of "Загрузка…". */
+    private var runJob: Job? = null
+
+    /** Extra solo questions that replace the ones whose track won't load. */
+    private val spareQuestions = ArrayDeque<QuizQuestion>()
+    private val runMarks = mutableListOf<AnswerMark>()
+
     private val _highScore = mutableIntStateOf(0)
     val highScore: State<Int> = _highScore
 
@@ -100,7 +115,21 @@ class QuizAppViewModel(
     // Identity of the question whose countdown has already been started (see onPlaybackReady).
     private var timerArmedFor: QuizQuestion? = null
 
-    private var isTimerRunning = mutableStateOf(false)
+    private var newDayJob: Job? = null
+    private var appInBackground = false
+
+    /** The current track has started (or the player chose to go on without it). */
+    val trackReady = mutableStateOf(false)
+
+    /** The current track won't load and can't be replaced: the player has to decide. */
+    val trackProblem = mutableStateOf(false)
+
+    /** Bumped to make the player reload the current track. */
+    val trackAttempt = mutableIntStateOf(0)
+    private var trackFailuresInRow = 0
+
+    /** Daily and duel tracks are the same for everyone, so they are never swapped for others. */
+    val trackSetFixed: Boolean get() = isDailyRun || isDuelRun
 
     private val _isPosterEnabled = mutableStateOf(true)
     val isPosterEnabled: State<Boolean> = _isPosterEnabled
@@ -131,6 +160,7 @@ class QuizAppViewModel(
 
     val duelState = mutableStateOf(DuelState())
     private var duelListenerJob: Job? = null
+    private var duelConnectJob: Job? = null
     val totalQuestionsInRun = mutableIntStateOf(30)
 
     val coins = mutableIntStateOf(240)
@@ -149,9 +179,25 @@ class QuizAppViewModel(
     val pendingRewardedAd = mutableStateOf<HintType?>(null)
     val resultWasDaily = mutableStateOf(false)
     val lastRunCoins = mutableIntStateOf(0)
-    val lastRunCorrect = mutableIntStateOf(0)
-    val lastRunTotal = mutableIntStateOf(0)
-    private var skipRequested = false
+
+    /** Points the last answer brought, and how many right answers in a row the run is on. */
+    val lastPoints = mutableIntStateOf(0)
+    val correctInRow = mutableIntStateOf(0)
+
+    /** The last solo mode played: what "Играть" on the home screen starts. */
+    val lastMode = mutableStateOf<GameMode?>(null)
+
+    /** The "leave the quiz?" dialog is open; it holds the clock of a solo run. */
+    val exitAsked = mutableStateOf(false)
+
+    /** Root tab that Settings or the Shop was opened from: "back" returns there. */
+    private var openedFrom: AppState = AppState.Menu
+    val lastRunMarks = mutableStateOf<List<AnswerMark>>(emptyList())
+
+    val userName = mutableStateOf(DEFAULT_PLAYER_NAME)
+
+    /** Ask for a leaderboard name on the result screen (once, after the first scoring run). */
+    val askName = mutableStateOf(false)
 
     // Lives: a miss (wrong or timeout) costs one; the run ends at zero. The daily plays all of
     // its tracks regardless, so it has no lives.
@@ -162,7 +208,6 @@ class QuizAppViewModel(
     val reviveOffered = mutableStateOf(false)
     val reviveAdPending = mutableStateOf(false)
     private var revivedThisRun = false
-    private var runCorrect = 0
 
     val notificationsList = mutableStateOf<List<NotificationEntity>>(emptyList())
     val unreadCount = mutableIntStateOf(0)
@@ -182,10 +227,7 @@ class QuizAppViewModel(
         viewModelScope.launch { runCatching { repository.preload() } }
         // Warm the Daily/Profile tabs so their first open already shows real data.
         prefetchDailyQuestions(LocalDate.now(ZoneId.systemDefault()).toEpochDay())
-        viewModelScope.launch {
-            refreshDailyLocalState()
-            refreshProfileState()
-        }
+        viewModelScope.launch { refreshProfileState() }
         viewModelScope.launch {
             notifications.observe().collect { notificationsList.value = it }
         }
@@ -198,37 +240,78 @@ class QuizAppViewModel(
             }
         }
         viewModelScope.launch {
-            _isPosterEnabled.value = userPrefs.posterEnabled.first()
-            soundEnabled.value = userPrefs.soundEnabled.first()
-            a11y.value =
-                A11yState(
-                    reduceMotion = userPrefs.reduceMotion.first(),
-                    colorBlindSafe = userPrefs.colorBlindSafe.first(),
-                    largerText = userPrefs.largerText.first(),
-                    dyslexiaFont = userPrefs.dyslexiaFont.first(),
-                )
-            val tutorialDone = userPrefs.tutorialCompleted.first()
-            needsOnboarding.value = !tutorialDone
-            onboardingResolved.value = true
+            // Off the main thread: it is busy drawing the first frames, and Home waits for this.
+            withContext(Dispatchers.IO) {
+                _isPosterEnabled.value = userPrefs.posterEnabled.first()
+                soundEnabled.value = userPrefs.soundEnabled.first()
+                a11y.value =
+                    A11yState(
+                        reduceMotion = userPrefs.reduceMotion.first(),
+                        colorBlindSafe = userPrefs.colorBlindSafe.first(),
+                        largerText = userPrefs.largerText.first(),
+                        dyslexiaFont = userPrefs.dyslexiaFont.first(),
+                    )
+                val tutorialDone = userPrefs.tutorialCompleted.first()
+                needsOnboarding.value = !tutorialDone
+                // Home is first drawn once this is loaded: the last mode and the daily decide its order.
+                loadMenuStats()
+                onboardingResolved.value = true
+            }
             hintInventory.value =
                 HintInventory(
                     fiftyFifty = userPrefs.hintsFiftyFifty.first(),
                     revealLetter = userPrefs.hintsReveal.first(),
                     skip = userPrefs.hintsSkip.first(),
                 )
-            coins.intValue = userPrefs.coins.first()
-            refreshMenuStats()
+            userName.value = userPrefs.userName.first()
+            refreshDailyLiveStats()
         }
     }
 
     private suspend fun refreshMenuStats() {
+        loadMenuStats()
+        refreshDailyLiveStats()
+    }
+
+    private suspend fun loadMenuStats() {
         bestScoreByMode.value =
             GameMode.entries.associateWith { mode ->
                 withContext(Dispatchers.IO) { runHistoryDao.bestScoreForMode(mode.name) } ?: 0
             }
-        streakDays.intValue = userPrefs.currentStreakDays.first()
+        lastMode.value =
+            withContext(Dispatchers.IO) { runHistoryDao.lastSoloMode() }
+                ?.let { runCatching { GameMode.valueOf(it) }.getOrNull() }
+        streakDays.intValue = currentStreak()
         coins.intValue = userPrefs.coins.first()
-        refreshDailyLiveStats()
+        refreshDailyLocalState()
+    }
+
+    private fun today(): Long = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
+
+    private suspend fun currentStreak(): Int =
+        liveStreak(
+            stored = userPrefs.currentStreakDays.first(),
+            lastPlayedDay = userPrefs.lastPlayedEpochDay.first(),
+            today = today(),
+        )
+
+    /** Saves the name shown on the boards, in duels and to friends. Ignores unusable input. */
+    fun saveUserName(raw: String) {
+        val name = cleanPlayerName(raw) ?: return
+        askName.value = false
+        userName.value = name
+        profileState.value = profileState.value.copy(userName = name)
+        analytics.log(Events.PLAYER_NAME_SET)
+        viewModelScope.launch {
+            userPrefs.setUserName(name)
+            userPrefs.setNameAsked(true)
+            leaderboard.updateName(name)
+        }
+    }
+
+    fun dismissNamePrompt() {
+        askName.value = false
+        viewModelScope.launch { userPrefs.setNameAsked(true) }
     }
 
     val leaderboardState = mutableStateOf<LeaderboardUiState>(LeaderboardUiState.Loading)
@@ -237,6 +320,8 @@ class QuizAppViewModel(
     val leaderboardMode = mutableStateOf(GameMode.NORMAL)
 
     fun openLeaderboard() {
+        // "Играть" was tapped a moment ago and the tabs are still sliding away.
+        if (isRunActive) return
         appState.value = AppState.Leaderboard
         activeMode.value?.let { leaderboardMode.value = it }
         loadLeaderboard()
@@ -269,10 +354,19 @@ class QuizAppViewModel(
         val state = appState.value as? AppState.Quiz ?: return
         val inv = hintInventory.value
         if (inv.countFor(type) <= 0) return
+        // Until the track starts the question may still be swapped, which would waste the hint.
+        if (type != HintType.SKIP && !trackReady.value) return
+        val alreadyUsed =
+            when (type) {
+                HintType.FIFTY_FIFTY -> questionHintState.value.fiftyFiftyUsed
+                HintType.REVEAL_LETTER -> questionHintState.value.revealUsed
+                HintType.SKIP -> false
+            }
+        if (alreadyUsed) return
         when (type) {
             HintType.FIFTY_FIFTY -> applyFiftyFifty(state.currentQuestion)
             HintType.REVEAL_LETTER -> applyRevealLetter(state.currentQuestion)
-            HintType.SKIP -> applySkip()
+            HintType.SKIP -> applySkip(state)
         }
         persistHintInventory(inv.withDecrement(type))
         analytics.log(
@@ -284,7 +378,6 @@ class QuizAppViewModel(
     }
 
     private fun applyFiftyFifty(question: QuizQuestion) {
-        if (questionHintState.value.fiftyFiftyUsed) return
         val correct = question.correctAnswer.titleRu
         val wrong = question.options.filter { it != correct }.shuffled().take(2).toSet()
         questionHintState.value =
@@ -295,7 +388,6 @@ class QuizAppViewModel(
     }
 
     private fun applyRevealLetter(question: QuizQuestion) {
-        if (questionHintState.value.revealUsed) return
         val first = question.correctAnswer.titleRu.firstOrNull { !it.isWhitespace() }?.uppercase() ?: return
         questionHintState.value =
             questionHintState.value.copy(
@@ -304,10 +396,10 @@ class QuizAppViewModel(
             )
     }
 
-    private fun applySkip() {
-        skipRequested = true
+    private fun applySkip(state: AppState.Quiz) {
         stopTimer()
-        moveToNextQuestion()
+        runMarks += AnswerMark.SKIPPED
+        advanceOrFinish(state)
     }
 
     fun requestRewardedAd(type: HintType) {
@@ -324,22 +416,19 @@ class QuizAppViewModel(
         persistHintInventory(hintInventory.value.withIncrement(type))
         analytics.log(Events.HINT_AD_REWARDED, Params.HINT_TYPE to type.name)
         useHint(type)
-        // SKIP advances to a new question, which restarts the timer via the next
-        // question's AudioPlayer. The others stay on the current question, so resume here.
-        if (type != HintType.SKIP && appState.value is AppState.Quiz && userAnswer.value == null) {
-            resumeTimer()
-        }
+        // SKIP moved on to a question whose timer isn't armed yet, so this is a no-op for it.
+        resumeTimer()
     }
 
-    fun cancelRewardedAd() {
-        val type = pendingRewardedAd.value
+    fun cancelRewardedAd(unavailable: Boolean) {
+        val type = pendingRewardedAd.value ?: return
         pendingRewardedAd.value = null
-        if (type != null) {
-            analytics.log(Events.HINT_AD_CANCELED, Params.HINT_TYPE to type.name)
-        }
-        if (appState.value is AppState.Quiz && userAnswer.value == null) {
-            resumeTimer()
-        }
+        analytics.log(
+            Events.HINT_AD_CANCELED,
+            Params.HINT_TYPE to type.name,
+            Params.RESULT to if (unavailable) "unavailable" else "closed_early",
+        )
+        resumeTimer()
     }
 
     private fun persistHintInventory(next: HintInventory) {
@@ -351,21 +440,55 @@ class QuizAppViewModel(
         }
     }
 
-    fun completeOnboarding() {
+    /** The rules are over: straight into a game with [play], or to the home screen. */
+    fun completeOnboarding(play: Boolean) {
         needsOnboarding.value = false
         viewModelScope.launch { userPrefs.setTutorialCompleted(true) }
         analytics.log(Events.ONBOARDING_COMPLETED)
+        if (play) startQuiz(lastMode.value ?: GameMode.EASY)
     }
 
-    fun openSettings() {
-        appState.value = AppState.Settings
+    fun openSettings() = openPushed(AppState.Settings)
+
+    fun openShop() = openPushed(AppState.Shop)
+
+    private fun openPushed(screen: AppState) {
+        // The bar is still tappable while it slides away: the second tap of a double tap.
+        if (isRunActive || appState.value == AppState.Settings || appState.value == AppState.Shop) return
+        if (duelState.value.phase == DuelPhase.Connecting) {
+            duelConnectJob?.cancel()
+            duelState.value = duelState.value.copy(phase = DuelPhase.Idle)
+        }
+        openedFrom = appState.value
+        appState.value = screen
     }
 
-    fun openShop() {
-        appState.value = AppState.Shop
+    /** The arrow in the top bar. Like above, a second tap lands when the screen is already gone. */
+    fun onBarBack() {
+        when (appState.value) {
+            AppState.Settings, AppState.Shop, AppState.Friends, AppState.Notifications -> closePushed()
+            else -> Unit
+        }
+    }
+
+    /** Back from a screen that isn't a root tab: to the tab it was opened from. */
+    fun closePushed() {
+        // The ad is opening over the shop: leaving now would lose the reward.
+        if (ads.rewardedShowing) return
+        // An ad still loading must not start by itself on the next visit.
+        cancelRewardedAd(unavailable = false)
+        when {
+            appState.value == AppState.Friends -> openProfile()
+            appState.value != AppState.Settings && appState.value != AppState.Shop -> backToMenu()
+            openedFrom == AppState.Daily -> openDaily()
+            openedFrom == AppState.Profile -> openProfile()
+            openedFrom == AppState.Leaderboard || openedFrom == AppState.DuelSetup -> appState.value = openedFrom
+            else -> backToMenu()
+        }
     }
 
     fun openNotifications() {
+        leaveRun()
         appState.value = AppState.Notifications
         analytics.log(
             Events.NOTIF_INBOX_OPENED,
@@ -389,10 +512,15 @@ class QuizAppViewModel(
             myFriendCode.value = friends.myUid()
             val entities = withContext(Dispatchers.IO) { friendDao.all() }
             entities.forEach { e ->
-                friends.fetch(e.uid)?.let { friendScores[e.uid] = it.bestScore }
+                friends.fetch(e.uid)?.let {
+                    friendScores[e.uid] = it.bestScore
+                    // Friends can rename themselves after they were added.
+                    if (it.name != e.name) withContext(Dispatchers.IO) { friendDao.rename(e.uid, it.name) }
+                }
             }
             friendsList.value =
-                entities.map { FriendCard(it.uid, it.name, friendScores[it.uid]) }
+                withContext(Dispatchers.IO) { friendDao.all() }
+                    .map { FriendCard(it.uid, it.name, friendScores[it.uid]) }
             friendsLoading.value = false
         }
     }
@@ -533,6 +661,9 @@ class QuizAppViewModel(
     }
 
     fun openDaily() {
+        // The reminder was tapped in the middle of the daily itself: just stay in it.
+        if (isDailyRun && isRunActive) return
+        leaveRun()
         // Navigate first: the local state is refreshed right after (milliseconds), and the
         // Firestore stats land whenever the network answers ("—" until then).
         val today = LocalDate.now(ZoneId.systemDefault())
@@ -543,6 +674,7 @@ class QuizAppViewModel(
                     epochDay = today.toEpochDay(),
                     today = dailyDateLabel(today),
                     streakDays = streakDays.intValue,
+                    lastPlayedDay = current.lastPlayedDay,
                     liveStats = current.liveStats.takeIf { liveStatsDay == today.toEpochDay() },
                 )
         }
@@ -560,26 +692,23 @@ class QuizAppViewModel(
     }
 
     fun openProfile() {
+        if (isRunActive) return
         appState.value = AppState.Profile
         viewModelScope.launch { refreshProfileState() }
     }
 
     fun backToMenu() {
-        // Any non-duel return to menu must also drop the Firestore snapshot listener;
-        // otherwise the duel observer keeps streaming after the screen is gone and
-        // burns quota / leaks across the next duel session. See stopDuelObserver().
-        stopDuelObserver()
+        leaveRun()
         appState.value = AppState.Menu
         viewModelScope.launch { refreshMenuStats() }
     }
 
     fun openDuelSetup() {
-        isDuelRun = false
+        leaveRun()
         duelResultNotified = false
-        stopDuelObserver()
         duelState.value = DuelState()
         appState.value = AppState.DuelSetup
-        analytics.log(Events.DUEL_EXITED, Params.DUEL_PHASE to "setup_opened")
+        analytics.log(Events.DUEL_SETUP_OPENED)
     }
 
     /** Single point for tearing down the Firestore duel snapshot listener. */
@@ -591,30 +720,35 @@ class QuizAppViewModel(
     /** Host: allocate a unique code and open the lobby. Stays on setup with an error if offline. */
     fun createDuel() {
         duelState.value = duelState.value.copy(phase = DuelPhase.Connecting, errorMessage = null)
-        viewModelScope.launch {
-            val name = userPrefs.userName.first().ifBlank { "Игрок" }
-            when (val res = duel.create(name)) {
-                is DuelCreateResult.Ok -> {
-                    duelState.value =
-                        DuelState(
-                            phase = DuelPhase.Lobby,
-                            code = res.code,
-                            role = DuelRole.HOST,
-                            seed = res.seed,
-                            myName = name,
-                        )
-                    observeDuel(res.code)
-                    appState.value = AppState.DuelHandoff
-                }
+        duelConnectJob?.cancel()
+        duelConnectJob =
+            viewModelScope.launch {
+                val name = userPrefs.userName.first().ifBlank { "Игрок" }
+                val res = duel.create(name)
+                // The player went elsewhere while this was connecting: don't pull them back.
+                if (appState.value != AppState.DuelSetup) return@launch
+                when (res) {
+                    is DuelCreateResult.Ok -> {
+                        duelState.value =
+                            DuelState(
+                                phase = DuelPhase.Lobby,
+                                code = res.code,
+                                role = DuelRole.HOST,
+                                seed = res.seed,
+                                myName = name,
+                            )
+                        observeDuel(res.code)
+                        appState.value = AppState.DuelHandoff
+                    }
 
-                DuelCreateResult.Offline ->
-                    duelState.value =
-                        duelState.value.copy(
-                            phase = DuelPhase.Error,
-                            errorMessage = "Нет соединения. Попробуйте позже.",
-                        )
+                    DuelCreateResult.Offline ->
+                        duelState.value =
+                            duelState.value.copy(
+                                phase = DuelPhase.Error,
+                                errorMessage = "Нет соединения. Попробуй позже.",
+                            )
+                }
             }
-        }
     }
 
     /** Guest: claim the code's open slot and open the lobby. */
@@ -626,45 +760,49 @@ class QuizAppViewModel(
             return
         }
         duelState.value = duelState.value.copy(phase = DuelPhase.Connecting, errorMessage = null)
-        viewModelScope.launch {
-            val name = userPrefs.userName.first().ifBlank { "Игрок" }
-            when (val res = duel.join(code, name)) {
-                is DuelJoinResult.Ok -> {
-                    duelState.value =
-                        DuelState(
-                            phase = DuelPhase.Lobby,
-                            code = code,
-                            role = DuelRole.GUEST,
-                            seed = res.seed,
-                            myName = name,
-                            opponentName = res.hostName,
-                        )
-                    observeDuel(code)
-                    appState.value = AppState.DuelHandoff
+        duelConnectJob?.cancel()
+        duelConnectJob =
+            viewModelScope.launch {
+                val name = userPrefs.userName.first().ifBlank { "Игрок" }
+                val res = duel.join(code, name)
+                if (appState.value != AppState.DuelSetup) return@launch
+                when (res) {
+                    is DuelJoinResult.Ok -> {
+                        duelState.value =
+                            DuelState(
+                                phase = DuelPhase.Lobby,
+                                code = code,
+                                role = DuelRole.GUEST,
+                                seed = res.seed,
+                                myName = name,
+                                opponentName = res.hostName,
+                            )
+                        observeDuel(code)
+                        appState.value = AppState.DuelHandoff
+                    }
+
+                    DuelJoinResult.NotFound ->
+                        duelState.value =
+                            duelState.value.copy(
+                                phase = DuelPhase.Error,
+                                errorMessage = "Игра с таким кодом не найдена.",
+                            )
+
+                    DuelJoinResult.Full ->
+                        duelState.value =
+                            duelState.value.copy(
+                                phase = DuelPhase.Error,
+                                errorMessage = "В этой игре уже два игрока.",
+                            )
+
+                    DuelJoinResult.Offline ->
+                        duelState.value =
+                            duelState.value.copy(
+                                phase = DuelPhase.Error,
+                                errorMessage = "Нет соединения. Попробуй позже.",
+                            )
                 }
-
-                DuelJoinResult.NotFound ->
-                    duelState.value =
-                        duelState.value.copy(
-                            phase = DuelPhase.Error,
-                            errorMessage = "Игра с таким кодом не найдена.",
-                        )
-
-                DuelJoinResult.Full ->
-                    duelState.value =
-                        duelState.value.copy(
-                            phase = DuelPhase.Error,
-                            errorMessage = "В этой игре уже два игрока.",
-                        )
-
-                DuelJoinResult.Offline ->
-                    duelState.value =
-                        duelState.value.copy(
-                            phase = DuelPhase.Error,
-                            errorMessage = "Нет соединения. Попробуйте позже.",
-                        )
             }
-        }
     }
 
     private fun observeDuel(code: String) {
@@ -709,6 +847,7 @@ class QuizAppViewModel(
 
     /** From the lobby: load the shared seed-deterministic track and start this device's round. */
     fun startDuelRound() {
+        if (isRunActive || runJob?.isActive == true) return // double tap
         val s = duelState.value
         if (s.code.isBlank()) {
             appState.value = AppState.Menu
@@ -718,28 +857,52 @@ class QuizAppViewModel(
         isDailyRun = false
         activeMode.value = GameMode.NORMAL
         resetRunState()
+        runEpochDay = today()
         appState.value = AppState.Loading
         analytics.log(
             Events.DUEL_ROUND_STARTED,
             Params.DUEL_ROLE to (s.role?.name ?: "UNKNOWN"),
         )
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                quizQuestions =
-                    repository.getSeededQuestions(s.seed, DuelState.DUEL_QUESTIONS, 7.5f)
+        runJob =
+            viewModelScope.launch {
+                val questions =
+                    loadOrEmpty {
+                        repository.getSeededQuestions(s.seed, DuelState.DUEL_QUESTIONS, 7.5f)
+                    }
+                if (questions.isEmpty()) {
+                    isDuelRun = false
+                    appState.value = AppState.DuelHandoff
+                    return@launch
+                }
+                beginRun(questions)
             }
-            if (quizQuestions.isEmpty()) {
-                appState.value = AppState.DuelHandoff
-                return@launch
-            }
-            totalQuestionsInRun.intValue = quizQuestions.size
-            runStartElapsedMs = SystemClock.elapsedRealtime()
-            appState.value =
-                AppState.Quiz(
-                    currentQuestion = quizQuestions[0],
-                    currentQuestionIndex = 0,
-                )
+    }
+
+    /** Failure (e.g. an unreadable catalog) means "no questions"; cancellation still propagates. */
+    private suspend fun loadOrEmpty(load: suspend () -> List<QuizQuestion>): List<QuizQuestion> =
+        try {
+            withContext(Dispatchers.IO) { load() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
         }
+
+    private fun beginRun(questions: List<QuizQuestion>) {
+        quizQuestions = questions
+        totalQuestionsInRun.intValue = questions.size
+        runStartElapsedMs = SystemClock.elapsedRealtime()
+        showQuestion(0)
+    }
+
+    private fun showQuestion(index: Int) {
+        userAnswer.value = null
+        questionHintState.value = QuestionHintState()
+        timeRemaining.longValue = maxTimePerQuestion
+        trackReady.value = false
+        trackProblem.value = false
+        appState.value =
+            AppState.Quiz(currentQuestion = quizQuestions[index], currentQuestionIndex = index)
     }
 
     fun exitDuel() {
@@ -748,11 +911,8 @@ class QuizAppViewModel(
             Params.DUEL_PHASE to duelState.value.phase.name,
             Params.DUEL_ROLE to (duelState.value.role?.name ?: "UNKNOWN"),
         )
-        isDuelRun = false
-        stopDuelObserver()
+        clearRun()
         duelState.value = DuelState()
-        resetRunState()
-        quizQuestions = emptyList()
         appState.value = AppState.Menu
     }
 
@@ -764,12 +924,14 @@ class QuizAppViewModel(
             withContext(Dispatchers.IO) { dailyAttemptDao.forDay(epochDay) }
         val yesterday =
             withContext(Dispatchers.IO) { dailyAttemptDao.forDay(epochDay - 1) }
-        val streak = userPrefs.currentStreakDays.first()
+        val streak = currentStreak()
+        val lastPlayedDay = userPrefs.lastPlayedEpochDay.first()
         dailyState.value =
             DailyState(
                 epochDay = epochDay,
                 today = dailyDateLabel(today),
                 streakDays = streak,
+                lastPlayedDay = lastPlayedDay,
                 attempt =
                     attempt?.let {
                         DailyAttemptSummary(
@@ -785,8 +947,9 @@ class QuizAppViewModel(
             )
     }
 
+    // Spelled out: the locale data on some devices gives "2 октябрь" instead of "2 октября".
     private fun dailyDateLabel(day: LocalDate): String =
-        day.format(DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", Locale.forLanguageTag("ru")))
+        "${day.dayOfMonth} ${MONTHS[day.monthValue - 1]} ${day.year} · ${WEEKDAYS[day.dayOfWeek.value - 1]}"
 
     /**
      * Pull today's cross-player stats (best-effort) into [dailyState]. Safe offline. Fire-and-forget:
@@ -799,7 +962,7 @@ class QuizAppViewModel(
                 val epochDay = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
                 val myScore = withContext(Dispatchers.IO) { dailyAttemptDao.forDay(epochDay) }?.score
                 val stats = dailyStats.loadStats(epochDay, myScore)
-                if (stats != null) {
+                if (stats != null && epochDay == today()) {
                     liveStatsDay = epochDay
                     dailyState.value = dailyState.value.copy(liveStats = stats)
                 }
@@ -824,7 +987,7 @@ class QuizAppViewModel(
         val high = repository.getHighScore()
         val totalScore = withContext(Dispatchers.IO) { runHistoryDao.totalScore() ?: 0 }
         val finishedShit = withContext(Dispatchers.IO) { runHistoryDao.runsForMode(GameMode.SHIT.name) > 0 }
-        val anyLightning = recent.any { it.score >= 200 }
+        val anyLightning = (withContext(Dispatchers.IO) { runHistoryDao.overallBestScore() } ?: 0) >= 200
         val totalCorrect = withContext(Dispatchers.IO) { runHistoryDao.totalCorrect() ?: 0 }
         val totalAnswered = withContext(Dispatchers.IO) { runHistoryDao.totalAnswered() ?: 0 }
         val accuracy =
@@ -850,7 +1013,7 @@ class QuizAppViewModel(
             ProfileState(
                 userName = name,
                 totalGames = totalRuns,
-                currentStreakDays = streak,
+                currentStreakDays = currentStreak(),
                 accuracyPct = accuracy,
                 highScore = high,
                 xp = xpInLevel,
@@ -862,6 +1025,8 @@ class QuizAppViewModel(
                             mode = runCatching { GameMode.valueOf(row.mode) }.getOrNull(),
                             score = row.score,
                             createdAt = row.createdAt,
+                            correct = row.correct,
+                            answered = row.answered,
                         )
                     },
                 unlockedBadges = unlocked,
@@ -869,89 +1034,189 @@ class QuizAppViewModel(
     }
 
     fun startQuiz(gameMode: GameMode) {
+        if (isRunActive || runJob?.isActive == true) return // double tap
+        clearRun()
         tries += 1
         activeMode.value = gameMode
-        runStartElapsedMs = SystemClock.elapsedRealtime()
-        isDailyRun = false
-        // Per-run reset — necessary for the "Play again" flow which calls startQuiz directly
-        // from ResultScreen without going through resetQuiz. Idempotent for the menu flow
-        // (resetQuiz already cleared these on the way out).
-        resetRunState()
-        isNewRecord.value = false
+        lastMode.value = gameMode
         recordModeJustSet.value = null
+        runEpochDay = today()
         analytics.log(Events.QUIZ_STARTED, Params.MODE to gameMode.name)
-        loadQuizQuestions(gameMode)
+        appState.value = AppState.Loading
+        runJob =
+            viewModelScope.launch {
+                val wanted = SOLO_QUESTIONS + SPARE_QUESTIONS
+                val questions =
+                    loadOrEmpty {
+                        when (gameMode) {
+                            GameMode.EASY -> repository.getRandomizedQuestionsGt(wanted, 8.3f)
+                            GameMode.NORMAL -> repository.getRandomizedQuestionsGt(wanted, 7.5f)
+                            GameMode.RANDOM -> repository.getRandomizedQuestions(wanted)
+                            GameMode.SHIT -> repository.getRandomizedQuestionsLte(wanted, 6f)
+                        }
+                    }
+                if (questions.isEmpty()) {
+                    appState.value = AppState.Menu
+                    return@launch
+                }
+                spareQuestions.addAll(questions.drop(SOLO_QUESTIONS))
+                beginRun(questions.take(SOLO_QUESTIONS))
+            }
     }
 
     fun startDailyRun() {
-        viewModelScope.launch {
-            val epochDay = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
-            val attempt = withContext(Dispatchers.IO) { dailyAttemptDao.forDay(epochDay) }
-            if (attempt != null) return@launch
-            tries += 1
-            isDailyRun = true
-            isNewRecord.value = false
-            resetRunState()
-            activeMode.value = GameMode.NORMAL
-            runStartElapsedMs = SystemClock.elapsedRealtime()
-            val prefetched = prefetchDailyQuestions(epochDay)
-            // Usually built while the player was on the Daily screen; only show "Загрузка…"
-            // if it's genuinely still running.
-            if (!prefetched.isCompleted) appState.value = AppState.Loading
-            val questions = runCatching { prefetched.await() }.getOrDefault(emptyList())
-            if (questions.isEmpty()) {
-                dailyQuestions = null // failed or empty — rebuild on the next tap
-                appState.value = AppState.Daily
-                return@launch
-            }
-            quizQuestions = questions
-            totalQuestionsInRun.intValue = questions.size
-            analytics.log(
-                Events.DAILY_STARTED,
-                Params.STREAK_DAYS to streakDays.intValue,
-            )
-            appState.value =
-                AppState.Quiz(currentQuestion = questions[0], currentQuestionIndex = 0)
-        }
-    }
-
-    private fun loadQuizQuestions(gameMode: GameMode) {
-        appState.value = AppState.Loading
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                quizQuestions =
-                    when (gameMode) {
-                        GameMode.EASY -> repository.getRandomizedQuestionsGt(30, 8.3f)
-                        GameMode.NORMAL -> repository.getRandomizedQuestionsGt(30, 7.5f)
-                        GameMode.RANDOM -> repository.getRandomizedQuestions(30)
-                        GameMode.SHIT -> repository.getRandomizedQuestionsLte(30, 6f)
-                    }
-            }
-            totalQuestionsInRun.intValue = quizQuestions.size.coerceAtLeast(1)
-            appState.value =
-                AppState.Quiz(
-                    currentQuestion = quizQuestions[0],
-                    currentQuestionIndex = 0,
+        if (isRunActive || runJob?.isActive == true) return // double tap
+        runJob =
+            viewModelScope.launch {
+                val epochDay = today()
+                val attempt = withContext(Dispatchers.IO) { dailyAttemptDao.forDay(epochDay) }
+                if (attempt != null) {
+                    refreshDailyLocalState()
+                    return@launch
+                }
+                tries += 1
+                resetRunState()
+                isNewRecord.value = false
+                isDailyRun = true
+                isDuelRun = false
+                runEpochDay = epochDay
+                activeMode.value = GameMode.NORMAL
+                val prefetched = prefetchDailyQuestions(epochDay)
+                // Usually built while the player was on the Daily screen; only show "Загрузка…"
+                // if it's genuinely still running.
+                if (!prefetched.isCompleted) appState.value = AppState.Loading
+                val questions = loadOrEmpty { prefetched.await() }
+                if (questions.isEmpty()) {
+                    dailyQuestions = null // failed or empty — rebuild on the next tap
+                    isDailyRun = false
+                    appState.value = AppState.Daily
+                    return@launch
+                }
+                analytics.log(
+                    Events.DAILY_STARTED,
+                    Params.STREAK_DAYS to streakDays.intValue,
                 )
-        }
+                beginRun(questions)
+            }
     }
 
     /**
-     * Arms the countdown for the current question — at most once per question. ExoPlayer
-     * reports STATE_READY again after every rebuffer, and a playback error may arrive before
-     * READY ever does; both paths call this, and neither may hand the player a fresh 10 s.
+     * Arms the countdown for the current question — at most once per question: ExoPlayer reports
+     * STATE_READY again after every rebuffer, and that must not hand the player a fresh 10 s.
+     * [question] is the one the reporting player was created for; late callbacks are ignored.
      */
-    fun onPlaybackReady() {
-        val question = (appState.value as? AppState.Quiz)?.currentQuestion ?: return
-        if (timerArmedFor === question || userAnswer.value != null) return
-        timerArmedFor = question
-        runTimer(maxTimePerQuestion)
+    fun onPlaybackReady(question: QuizQuestion) {
+        if ((appState.value as? AppState.Quiz)?.currentQuestion !== question) return
+        trackReady.value = true
+        trackProblem.value = false
+        trackFailuresInRow = 0
+        armTimer(question)
     }
 
-    /** Continues an armed-but-paused countdown (after a rewarded ad) from where it stopped. */
+    private fun armTimer(question: QuizQuestion) {
+        if (timerArmedFor === question || userAnswer.value != null) return
+        timerArmedFor = question
+        timeRemaining.longValue = maxTimePerQuestion
+        resumeTimer()
+    }
+
+    /**
+     * The track never started. That is not the player's miss: a solo run swaps in another
+     * question; if that fails too (so it's the connection), or in a daily/duel, where everyone
+     * must get the same tracks, the player is asked what to do.
+     */
+    fun onPlaybackFailed(
+        question: QuizQuestion,
+        reason: String,
+    ) {
+        val state = appState.value as? AppState.Quiz ?: return
+        if (state.currentQuestion !== question || trackReady.value || trackProblem.value) return
+        trackFailuresInRow += 1
+        val spare = if (trackSetFixed || trackFailuresInRow > 1) null else spareQuestions.removeFirstOrNull()
+        analytics.log(
+            Events.QUIZ_PLAYBACK_ERROR,
+            Params.MODE to mode(),
+            Params.ERROR_KIND to reason,
+            Params.RESULT to if (spare != null) "swapped" else "asked",
+        )
+        if (spare == null) {
+            trackProblem.value = true
+            return
+        }
+        quizQuestions = quizQuestions.toMutableList().also { it[state.currentQuestionIndex] = spare }
+        showQuestion(state.currentQuestionIndex)
+    }
+
+    fun retryTrack() {
+        if (!trackProblem.value) return
+        trackProblem.value = false
+        trackAttempt.intValue += 1
+    }
+
+    /** Daily/duel only: go on with just the poster, on the normal clock. */
+    fun playWithoutTrack() {
+        if (!trackProblem.value) return
+        val question = (appState.value as? AppState.Quiz)?.currentQuestion ?: return
+        trackProblem.value = false
+        trackReady.value = true
+        armTimer(question)
+    }
+
+    /** Solo only: end the run here but keep what was earned so far. */
+    fun finishWithoutTrack() {
+        if (!trackProblem.value) return
+        trackProblem.value = false
+        if (runMarks.isEmpty()) abortQuiz() else finishRun(endedEarlyVia = "no_track")
+    }
+
+    fun onAppBackground() {
+        appInBackground = true
+        stopTimer()
+        newDayJob?.cancel()
+    }
+
+    fun onAppForeground() {
+        appInBackground = false
+        resumeTimer()
+        watchForNewDay()
+    }
+
+    /** Yesterday's "already played" and streak must not greet the player on a new day. */
+    private fun watchForNewDay() {
+        newDayJob?.cancel()
+        newDayJob =
+            viewModelScope.launch {
+                while (true) {
+                    val shownDay = dailyState.value.epochDay
+                    if (shownDay != 0L && shownDay != today()) {
+                        refreshMenuStats()
+                        prefetchDailyQuestions(today())
+                    }
+                    val zone = ZoneId.systemDefault()
+                    val midnight = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant()
+                    delay((midnight.toEpochMilli() - System.currentTimeMillis()).coerceAtLeast(0) + 1_000)
+                }
+            }
+    }
+
+    fun askToExit() {
+        exitAsked.value = true
+        // The daily and the duel are a race on the same tracks, so their clock never stops.
+        if (!trackSetFixed) stopTimer()
+    }
+
+    fun dismissExit() {
+        if (!exitAsked.value) return
+        exitAsked.value = false
+        if (timerJob?.isActive != true) resumeTimer()
+    }
+
+    /** Runs the armed countdown from where it stopped, unless something still holds it. */
     private fun resumeTimer() {
         val question = (appState.value as? AppState.Quiz)?.currentQuestion ?: return
-        if (timerArmedFor !== question) return
+        if (timerArmedFor !== question || userAnswer.value != null) return
+        if (appInBackground || pendingRewardedAd.value != null) return
+        if (exitAsked.value && !trackSetFixed) return
         runTimer(timeRemaining.longValue)
     }
 
@@ -959,7 +1224,6 @@ class QuizAppViewModel(
         timerJob?.cancel()
 
         timeRemaining.longValue = fromMs
-        isTimerRunning.value = true
 
         val startTime = SystemClock.elapsedRealtime()
 
@@ -970,14 +1234,12 @@ class QuizAppViewModel(
                     timeRemaining.longValue = (fromMs - elapsed).coerceAtLeast(0L)
                     delay(16L)
                 }
-                isTimerRunning.value = false
                 onTimeUp()
             }
     }
 
     private fun stopTimer() {
         timerJob?.cancel()
-        isTimerRunning.value = false
     }
 
     private fun onTimeUp() {
@@ -985,6 +1247,8 @@ class QuizAppViewModel(
         // and let the "results" button (moveToNextQuestion) finish the run as a miss.
         if (appState.value !is AppState.Quiz || userAnswer.value != null) return
         userAnswer.value = TIMED_OUT
+        correctInRow.intValue = 0
+        runMarks += AnswerMark.WRONG
         if (livesEnabled) lives.intValue = (lives.intValue - 1).coerceAtLeast(0)
         analytics.log(
             Events.QUIZ_ANSWERED,
@@ -1001,23 +1265,24 @@ class QuizAppViewModel(
     }
 
     fun submitAnswer(selectedAnswer: String) {
+        val state = appState.value as? AppState.Quiz ?: return
+        // Two tiles tapped at once, or a tap racing the timeout: the first outcome stands.
+        if (userAnswer.value != null || !trackReady.value) return
         stopTimer()
         userAnswer.value = selectedAnswer
-        val state = appState.value
-        if (state !is AppState.Quiz) {
-            appState.value = AppState.Menu
-            return
-        }
         val isCorrect = selectedAnswer == state.currentQuestion.correctAnswer.titleRu
         val timeRemainingMs = timeRemaining.longValue
         if (isCorrect) {
-            val basePoints = (timeRemainingMs / 1000L).toInt()
+            // A right answer in the very last second still has to be worth something.
+            val basePoints = (timeRemainingMs / 1000L).toInt().coerceAtLeast(1)
             val multiplier = if (isDailyRun) 2 else 1
-            score.intValue += basePoints * multiplier
-            runCorrect += 1
+            lastPoints.intValue = basePoints * multiplier
+            score.intValue += lastPoints.intValue
         } else if (livesEnabled) {
             lives.intValue = (lives.intValue - 1).coerceAtLeast(0)
         }
+        correctInRow.intValue = if (isCorrect) correctInRow.intValue + 1 else 0
+        runMarks += if (isCorrect) AnswerMark.CORRECT else AnswerMark.WRONG
         analytics.log(
             Events.QUIZ_ANSWERED,
             Params.MODE to mode(),
@@ -1035,17 +1300,15 @@ class QuizAppViewModel(
         }
 
     fun moveToNextQuestion() {
-        val state = appState.value
-        if (state !is AppState.Quiz) {
-            appState.value = AppState.Menu
-            return
-        }
-        val skipping = skipRequested
-        skipRequested = false
-        val missed = !skipping && userAnswer.value != state.currentQuestion.correctAnswer.titleRu
+        val state = appState.value as? AppState.Quiz ?: return
+        // A second tap on the button lands on the next, still unanswered question.
+        val answer = userAnswer.value ?: return
+        if (reviveOffered.value || reviveAdPending.value) return
+        val missed = answer != state.currentQuestion.correctAnswer.titleRu
         if (missed && livesEnabled && lives.intValue <= 0) {
             val hasNextQuestion = state.currentQuestionIndex < quizQuestions.size - 1
-            if (!isDuelRun && !revivedThisRun && hasNextQuestion) {
+            // Only offer what can be delivered: without a loaded ad "+1 life" would end the run.
+            if (!isDuelRun && !revivedThisRun && hasNextQuestion && ads.isRewardedReady) {
                 reviveOffered.value = true
                 analytics.log(Events.REVIVE_OFFERED, Params.MODE to mode())
             } else {
@@ -1086,20 +1349,16 @@ class QuizAppViewModel(
 
     private fun advanceOrFinish(state: AppState.Quiz) {
         if (state.currentQuestionIndex < quizQuestions.size - 1) {
-            appState.value =
-                AppState.Quiz(
-                    currentQuestion = quizQuestions[state.currentQuestionIndex + 1],
-                    currentQuestionIndex = state.currentQuestionIndex + 1,
-                )
-            userAnswer.value = null
-            questionHintState.value = QuestionHintState()
-            timeRemaining.longValue = maxTimePerQuestion
+            showQuestion(state.currentQuestionIndex + 1)
         } else {
             finishRun()
         }
     }
 
-    private fun finishRun() {
+    /** [endedEarlyVia] is set when the run stops before its last question by the player's choice. */
+    private fun finishRun(endedEarlyVia: String? = null) {
+        stopTimer()
+        val runDay = runEpochDay
         val finalScore = score.intValue
         val mode = activeMode.value
         val durationMs = SystemClock.elapsedRealtime() - runStartElapsedMs
@@ -1109,29 +1368,31 @@ class QuizAppViewModel(
         }
         val previousBest = repository.getHighScore()
         // The high score is a solo-mode record; daily runs (2× points) don't count toward it.
-        isNewRecord.value = !isDailyRun && finalScore > previousBest
+        val newRecord = !isDailyRun && finalScore > previousBest
+        isNewRecord.value = newRecord
         // Persist here, not on the way back to the menu: "Play again" goes straight to
         // startQuiz() and would otherwise drop the record.
-        if (isNewRecord.value) {
+        if (newRecord) {
             repository.setHighScore(finalScore)
             _highScore.intValue = finalScore
         }
         val answeredIndex = (appState.value as? AppState.Quiz)?.currentQuestionIndex ?: 0
         val total = totalQuestionsInRun.intValue
         val outOfLives = livesEnabled && lives.intValue <= 0
-        val completed = !outOfLives && answeredIndex >= total - 1
-        val endedVia = if (outOfLives) "out_of_lives" else "complete"
+        val completed = endedEarlyVia == null && !outOfLives && answeredIndex >= total - 1
+        val endedVia = endedEarlyVia ?: if (outOfLives) "out_of_lives" else "complete"
+        val correctCount = runMarks.count { it == AnswerMark.CORRECT }
         analytics.log(
             Events.QUIZ_FINISHED,
             Params.MODE to mode(),
             Params.SCORE to finalScore,
             Params.QUESTION_INDEX to answeredIndex,
-            Params.CORRECT_COUNT to runCorrect,
+            Params.CORRECT_COUNT to correctCount,
             Params.TOTAL_QUESTIONS to totalQuestionsInRun.intValue,
             Params.DURATION_MS to durationMs,
             Params.ENDED_VIA to endedVia,
         )
-        if (isNewRecord.value && finalScore > 0) {
+        if (newRecord && finalScore > 0) {
             analytics.log(
                 Events.NEW_HIGH_SCORE,
                 Params.SCORE to finalScore,
@@ -1144,14 +1405,16 @@ class QuizAppViewModel(
             } else {
                 recordModeJustSet.value
             }
+        if (!isDailyRun && mode != null) {
+            bestScoreByMode.value += mode to maxOf(finalScore, bestScoreByMode.value[mode] ?: 0)
+        }
         val isDaily = isDailyRun
         resultWasDaily.value = isDaily
         if (!isDaily) ads.onRunFinished()
-        val correctCount = runCorrect
-        lastRunCorrect.intValue = correctCount
-        lastRunTotal.intValue = total
         // Questions the player actually faced (skips count as faced, not as correct).
-        val answeredCount = (answeredIndex + 1).coerceAtMost(total)
+        val answeredCount = runMarks.size
+        lastRunMarks.value =
+            if (isDaily) runMarks + List(total - answeredCount) { AnswerMark.SKIPPED } else runMarks.toList()
         val dailyTitles = if (isDaily) quizQuestions.joinToString(" · ") { it.correctAnswer.titleRu } else ""
         val dailySolved = correctCount >= DAILY_SOLVED_MIN
         // Set before navigating so the result screen's first frame already shows the run's coins;
@@ -1160,6 +1423,11 @@ class QuizAppViewModel(
         val completionBonus = if (!isDaily && completed) RUN_COMPLETE_BONUS else 0
         val baseCoins = correctCount * perCorrect + completionBonus
         lastRunCoins.intValue = baseCoins
+        // Home and the Daily tab show the attempt right away, without waiting for the database.
+        if (isDaily && dailyState.value.epochDay == runDay) {
+            dailyState.value =
+                dailyState.value.copy(attempt = DailyAttemptSummary(finalScore, correctCount, total, durationMs))
+        }
 
         if (mode != null) {
             viewModelScope.launch {
@@ -1169,7 +1437,7 @@ class QuizAppViewModel(
                             mode = if (isDaily) "DAILY" else mode.name,
                             score = finalScore,
                             durationMs = durationMs,
-                            dateEpochDay = LocalDate.now(ZoneId.systemDefault()).toEpochDay(),
+                            dateEpochDay = runDay,
                             correct = correctCount,
                             answered = answeredCount,
                         ),
@@ -1177,7 +1445,7 @@ class QuizAppViewModel(
                     if (isDaily) {
                         dailyAttemptDao.insert(
                             DailyAttemptEntity(
-                                epochDay = LocalDate.now(ZoneId.systemDefault()).toEpochDay(),
+                                epochDay = runDay,
                                 score = finalScore,
                                 durationMs = durationMs,
                                 correct = dailySolved,
@@ -1188,7 +1456,9 @@ class QuizAppViewModel(
                         )
                     }
                 }
-                val streakBonus = updateStreak()
+                val streakBonus = updateStreak(runDay)
+                streakDays.intValue = currentStreak()
+                refreshDailyLocalState()
                 val earned = baseCoins + streakBonus
                 if (earned > 0) {
                     mutateCoins { it + earned }
@@ -1205,8 +1475,9 @@ class QuizAppViewModel(
                     )
                 }
                 lastRunCoins.intValue = earned
+                if (finalScore > 0 && !userPrefs.nameAsked.first()) askName.value = true
                 emitRunNotifications(
-                    isNewRecord = isNewRecord.value,
+                    isNewRecord = newRecord,
                     finalScore = finalScore,
                     isDaily = isDaily,
                     streakBonusEarned = streakBonus > 0,
@@ -1214,14 +1485,15 @@ class QuizAppViewModel(
                 if (!isDaily && finalScore > 0) {
                     // Don't poison the global leaderboard with brand-new-player 0-scores —
                     // a player who never answered correctly should not appear at all.
-                    leaderboard.submitScore(
-                        name = userPrefs.userName.first(),
-                        score = finalScore,
-                        mode = mode,
-                    )
+                    val name = userPrefs.userName.first()
+                    leaderboard.submitScore(name = name, score = finalScore, mode = mode)
+                    // The name prompt is open meanwhile: a rename finds no entry to update until
+                    // this very submission has created it.
+                    val renamed = userPrefs.userName.first()
+                    if (renamed != name) leaderboard.updateName(renamed)
                 } else if (isDaily) {
                     dailyStats.submitAttempt(
-                        epochDay = LocalDate.now(ZoneId.systemDefault()).toEpochDay(),
+                        epochDay = runDay,
                         score = finalScore,
                         correct = dailySolved,
                     )
@@ -1234,18 +1506,13 @@ class QuizAppViewModel(
 
     /** Advances the daily streak; returns the streak-milestone coin bonus (0 unless a new
      *  7-day multiple was just reached today). */
-    private suspend fun updateStreak(): Int {
-        val today = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
+    private suspend fun updateStreak(today: Long): Int {
         val lastPlayed = userPrefs.lastPlayedEpochDay.first()
         val current = userPrefs.currentStreakDays.first()
-        val advanced = lastPlayed != today
-        val next =
-            when {
-                lastPlayed == today -> current
-                lastPlayed == today - 1 -> current + 1
-                else -> 1
-            }
-        userPrefs.setStreak(next, today)
+        val next = nextStreak(current, lastPlayed, today)
+        val advanced = next != current
+        // Never moves back: after flying west "today" can be a day the streak already counted.
+        userPrefs.setStreak(next, if (lastPlayed == today + 1) lastPlayed else today)
         return if (advanced && next > 0 && next % STREAK_BONUS_EVERY == 0) STREAK_BONUS_COINS else 0
     }
 
@@ -1281,30 +1548,75 @@ class QuizAppViewModel(
         }
     }
 
-    /** Quit mid-game from the immersive quiz: forfeit — no run recorded, no high score written. */
+    /**
+     * Quit mid-game from the immersive quiz: forfeit — no run recorded, no high score written.
+     * The daily is different: its tracks are fixed for the day, so once an answer has been
+     * revealed quitting ends the attempt with the current score instead of allowing a replay.
+     * A duel round always counts: the opponent is waiting for this player's score.
+     */
     fun abortQuiz() {
-        val atIndex = (appState.value as? AppState.Quiz)?.currentQuestionIndex ?: 0
-        analytics.log(
-            Events.QUIZ_FORFEITED,
-            Params.MODE to mode(),
-            Params.QUESTION_INDEX to atIndex,
-            Params.SCORE to score.intValue,
-        )
+        if (quitCountsAsAttempt) {
+            finishRun(endedEarlyVia = "quit")
+            return
+        }
+        leaveRun()
+        appState.value = AppState.Menu
+        viewModelScope.launch { refreshMenuStats() }
+    }
+
+    val quitCountsAsAttempt: Boolean
+        get() = appState.value is AppState.Quiz && (isDuelRun || (isDailyRun && runMarks.isNotEmpty()))
+
+    /** What the "leave the quiz?" dialog says about the run being left. */
+    val quitWarning: String
+        get() =
+            when {
+                isDuelRun -> "Раунд закончится: сопернику уйдёт твой текущий счёт."
+                quitCountsAsAttempt -> "Дневной вызов даётся один раз в день: засчитаем текущий счёт."
+                else -> "Прогресс не сохранится."
+            }
+
+    /** Nothing is lost by leaving now, so leaving a run that can't play needs no second question. */
+    val quitIsFree: Boolean
+        get() = !isDuelRun && !quitCountsAsAttempt
+
+    private val isRunActive: Boolean
+        get() = appState.value is AppState.Quiz || appState.value == AppState.Loading
+
+    /** Ends whatever run is on before another screen opens; the caller sets [appState]. */
+    private fun leaveRun() {
+        if (quitCountsAsAttempt) {
+            finishRun(endedEarlyVia = "quit")
+        } else if (isRunActive) {
+            analytics.log(
+                Events.QUIZ_FORFEITED,
+                Params.MODE to mode(),
+                Params.QUESTION_INDEX to ((appState.value as? AppState.Quiz)?.currentQuestionIndex ?: 0),
+                Params.SCORE to score.intValue,
+            )
+        }
+        clearRun()
+    }
+
+    fun resetQuiz() {
+        appState.value = AppState.Menu
+        clearRun()
+        viewModelScope.launch { refreshMenuStats() }
+    }
+
+    /** Forgets the run, finished or not. Every way out of a run goes through here. */
+    private fun clearRun() {
+        runJob?.cancel()
+        runJob = null
+        duelConnectJob?.cancel()
+        duelConnectJob = null
+        // Otherwise the Firestore listener keeps streaming after the duel screens are gone.
+        stopDuelObserver()
         isDailyRun = false
         isDuelRun = false
         resetRunState()
         isNewRecord.value = false
         quizQuestions = emptyList()
-        appState.value = AppState.Menu
-        viewModelScope.launch { refreshMenuStats() }
-    }
-
-    fun resetQuiz() {
-        appState.value = AppState.Menu
-        viewModelScope.launch { refreshMenuStats() }
-        resetRunState()
-        isNewRecord.value = false
-        isDailyRun = false
     }
 
     /** Clears every per-run field. Called at each run start and on every way out of a run. */
@@ -1314,12 +1626,19 @@ class QuizAppViewModel(
         userAnswer.value = null
         questionHintState.value = QuestionHintState()
         timeRemaining.longValue = maxTimePerQuestion
-        skipRequested = false
+        timerArmedFor = null
+        trackReady.value = false
+        trackProblem.value = false
+        trackFailuresInRow = 0
+        spareQuestions.clear()
+        pendingRewardedAd.value = null
         lives.intValue = MAX_LIVES
         reviveOffered.value = false
         reviveAdPending.value = false
         revivedThisRun = false
-        runCorrect = 0
+        correctInRow.intValue = 0
+        exitAsked.value = false
+        runMarks.clear()
     }
 
     private fun finishDuelTurn(finalScore: Int) {
@@ -1348,6 +1667,8 @@ class QuizAppViewModel(
         const val TIMED_OUT = ""
         private const val XP_PER_LEVEL = 1000
         const val MAX_LIVES = 3
+        private const val SOLO_QUESTIONS = 30
+        private const val SPARE_QUESTIONS = 5
 
         // A daily counts as "solved" (shared stats) with at least this many of its tracks right.
         const val DAILY_SOLVED_MIN = 3
@@ -1356,5 +1677,12 @@ class QuizAppViewModel(
         private const val RUN_COMPLETE_BONUS = 25
         private const val STREAK_BONUS_COINS = 50
         private const val STREAK_BONUS_EVERY = 7
+        private val MONTHS =
+            listOf(
+                "января", "февраля", "марта", "апреля", "мая", "июня",
+                "июля", "августа", "сентября", "октября", "ноября", "декабря",
+            )
+        private val WEEKDAYS =
+            listOf("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
     }
 }

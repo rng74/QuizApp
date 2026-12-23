@@ -4,252 +4,119 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kz.yers.quiz.R
+import kz.yers.quiz.model.DailyAttemptSummary
 import kz.yers.quiz.model.DailyLiveStats
 import kz.yers.quiz.model.GameMode
-import kz.yers.quiz.repo.DAILY_TRACKS
+import kz.yers.quiz.ui.composable.manga.MangaButton
+import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
 import kz.yers.quiz.ui.composable.manga.MangaIcons
-import kz.yers.quiz.ui.composable.manga.mangaClickable
-import kz.yers.quiz.ui.composable.manga.mangaPressShadow
-import kz.yers.quiz.ui.composable.manga.rememberMangaPressState
-import kz.yers.quiz.ui.theme.BangersFamily
+import kz.yers.quiz.ui.composable.manga.MangaPanel
+import kz.yers.quiz.ui.composable.manga.icon
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
 import kz.yers.quiz.ui.theme.RussoOneFamily
-import java.time.LocalDate
-import java.time.ZoneId
+import kz.yers.quiz.utils.daysText
+import kz.yers.quiz.utils.timeToNextDaily
 
+/**
+ * Home: one obvious thing to do (play), today's daily, then everything else. A returning player
+ * who hasn't done today's daily sees it first — it's the only thing here that expires.
+ */
 @Composable
 fun GameModeMenuScreen(
-    highScore: Int,
     streakDays: Int,
     bestScoreByMode: Map<GameMode, Int>,
     recordModeJustSet: GameMode?,
+    lastMode: GameMode?,
     dailyStats: DailyLiveStats? = null,
+    dailyAttempt: DailyAttemptSummary? = null,
+    playedToday: Boolean = false,
     onGameModeSelected: (GameMode) -> Unit,
+    onPlayDaily: () -> Unit = {},
     onOpenDaily: () -> Unit = {},
     onOpenDuel: () -> Unit = {},
 ) {
+    val mainMode = lastMode ?: GameMode.EASY
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
                 .background(QuizColors.paper)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        DailyHero(stats = dailyStats, onClick = onOpenDaily)
-        StreakRow(streakDays = streakDays, highScore = highScore)
-        SectionHeading()
-        ModeGrid(
-            bestScoreByMode = bestScoreByMode,
-            recordModeJustSet = recordModeJustSet,
-            onGameModeSelected = onGameModeSelected,
+        val daily = @Composable { DailyCard(dailyStats, dailyAttempt, onPlay = onPlayDaily, onOpen = onOpenDaily) }
+        val dailyFirst = lastMode != null && dailyAttempt == null
+        if (dailyFirst) daily()
+        PlayPanel(
+            mode = mainMode,
+            best = bestScoreByMode[mainMode] ?: 0,
+            isNewPlayer = lastMode == null,
+            isNewRecord = recordModeJustSet == mainMode,
+            onPlay = { onGameModeSelected(mainMode) },
         )
-        DuelCta(onClick = onOpenDuel)
-        Spacer(Modifier.height(4.dp))
-    }
-}
-
-/** Bordered surface with an offset rectangle ink shadow (shared manga chrome). */
-@Composable
-private fun OffsetCard(
-    modifier: Modifier = Modifier,
-    background: Brush,
-    shadowOffset: Dp,
-    radius: Dp,
-    border: Dp = QuizStrokes.panel,
-    onClick: (() -> Unit)? = null,
-    content: @Composable () -> Unit,
-) {
-    val shape = RoundedCornerShape(radius)
-    val press = rememberMangaPressState()
-    Box(
-        modifier =
-            modifier
-                .padding(end = shadowOffset, bottom = shadowOffset)
-                .mangaPressShadow(
-                    state = press,
-                    restingShadow = shadowOffset,
-                    cornerRadius = radius,
-                )
-                .clip(shape)
-                .background(background)
-                .border(border, QuizColors.ink, shape)
-                .then(
-                    if (onClick != null) Modifier.mangaClickable(press, onClick = onClick) else Modifier,
-                ),
-    ) {
-        content()
-    }
-}
-
-private fun solid(color: Color) = Brush.linearGradient(listOf(color, color))
-
-@Composable
-private fun DailyHero(
-    stats: DailyLiveStats?,
-    onClick: () -> Unit,
-) {
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
-        }
-    }
-    val zone = ZoneId.systemDefault()
-    val nextMidnight =
-        LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val remaining = ((nextMidnight - nowMs) / 1000L).coerceAtLeast(0L)
-    val hh = remaining / 3600L
-    val mm = (remaining % 3600L) / 60L
-    val ss = remaining % 60L
-
-    OffsetCard(
-        modifier = Modifier.fillMaxWidth(),
-        background =
-            Brush.linearGradient(
-                listOf(QuizColors.tintGlow, QuizColors.tint, QuizColors.tintDeep),
-            ),
-        shadowOffset = QuizShadows.medium,
-        radius = 14.dp,
-        onClick = onClick,
-    ) {
-        Box {
-            Text(
-                text = "ドン!!",
-                modifier =
-                    Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(end = 14.dp)
-                        .rotate(8f),
-                fontFamily = BangersFamily,
-                fontSize = 22.sp,
-                color = QuizColors.ink,
-            )
-            Column(modifier = Modifier.padding(14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .rotate(-4f)
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
-                                .border(QuizStrokes.panel, QuizColors.ink, RoundedCornerShape(12.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = MangaIcons.Daily,
-                            contentDescription = null,
-                            tint = QuizColors.ink,
-                            modifier = Modifier.size(42.dp),
+        if (!dailyFirst) daily()
+        StreakRow(streakDays = streakDays, playedToday = playedToday, onClick = onOpenDaily)
+        Text(
+            text = "ДРУГИЕ РЕЖИМЫ",
+            fontFamily = RussoOneFamily,
+            fontSize = 14.sp,
+            letterSpacing = 1.sp,
+            color = QuizColors.ink,
+        )
+        // The three other modes and the duel, two per row; null stands for the duel.
+        val others: List<GameMode?> = GameMode.entries.filter { it != mainMode } + null
+        others.chunked(2).forEach { row ->
+            Row(
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { mode ->
+                    val card = Modifier.weight(1f).fillMaxHeight()
+                    if (mode == null) {
+                        DuelCard(modifier = card, onClick = onOpenDuel)
+                    } else {
+                        ModeCard(
+                            mode = mode,
+                            best = bestScoreByMode[mode] ?: 0,
+                            modifier = card,
+                            onClick = { onGameModeSelected(mode) },
                         )
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(QuizColors.ink)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = "2× ОЧКИ СЕГОДНЯ",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 9.sp,
-                                letterSpacing = 1.2.sp,
-                                color = Color.White,
-                            )
-                        }
-                        Spacer(Modifier.height(3.dp))
-                        Text(
-                            text = "ДНЕВНОЙ ВЫЗОВ",
-                            fontFamily = BangersFamily,
-                            fontSize = 24.sp,
-                            letterSpacing = 1.5.sp,
-                            color = QuizColors.ink,
-                        )
-                        Text(
-                            text = "$DAILY_TRACKS треков на всех · 2× очки",
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
-                            lineHeight = 15.sp,
-                            color = QuizColors.ink.copy(alpha = 0.75f),
-                        )
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    CountdownCell(hh.toString().padStart(2, '0'), "час", Modifier.weight(1f))
-                    CountdownCell(mm.toString().padStart(2, '0'), "мин", Modifier.weight(1f))
-                    CountdownCell(ss.toString().padStart(2, '0'), "сек", Modifier.weight(1f))
-                    CountdownCell("▶", "играть", Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(QuizColors.streakFire),
-                    )
-                    Text(
-                        text =
-                            when {
-                                stats == null || stats.players == 0 -> "Сыграй первым сегодня"
-                                stats.myRank != null ->
-                                    "${stats.players} играют сегодня · ваше место #${stats.myRank}"
-                                else -> "${stats.players} играют сегодня"
-                            },
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 10.sp,
-                        color = QuizColors.ink.copy(alpha = 0.75f),
-                    )
                 }
             }
         }
@@ -257,34 +124,109 @@ private fun DailyHero(
 }
 
 @Composable
-private fun CountdownCell(
-    value: String,
-    label: String,
-    modifier: Modifier,
+private fun PlayPanel(
+    mode: GameMode,
+    best: Int,
+    isNewPlayer: Boolean,
+    isNewRecord: Boolean,
+    onPlay: () -> Unit,
 ) {
-    Box(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.White)
-                .border(QuizStrokes.regular, QuizColors.ink, RoundedCornerShape(6.dp))
-                .padding(vertical = 3.dp),
-        contentAlignment = Alignment.Center,
+    MangaPanel(modifier = Modifier.fillMaxWidth(), contentPadding = 16.dp, onClick = onPlay) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                ModeIcon(mode, size = 80)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isNewPlayer) "Начни отсюда" else "Продолжить",
+                        fontSize = 13.sp,
+                        color = QuizColors.inkMuted,
+                    )
+                    Text(
+                        text = mode.shortLabel.uppercase(),
+                        fontFamily = RussoOneFamily,
+                        fontSize = 26.sp,
+                        color = QuizColors.ink,
+                    )
+                    Text(text = mode.rule, fontSize = 13.sp, color = QuizColors.inkMuted)
+                    if (best > 0) {
+                        Text(
+                            text = if (isNewRecord) "Новый рекорд: $best" else "Рекорд: $best",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = QuizColors.ink,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            MangaButton(label = "Играть", onClick = onPlay, modifier = Modifier.fillMaxWidth(), minHeight = 56.dp)
+        }
+    }
+}
+
+@Composable
+private fun DailyCard(
+    stats: DailyLiveStats?,
+    attempt: DailyAttemptSummary?,
+    onPlay: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val timeLeft by produceState(timeToNextDaily()) {
+        while (true) {
+            delay(10_000L)
+            value = timeToNextDaily()
+        }
+    }
+    MangaPanel(
+        modifier = Modifier.fillMaxWidth(),
+        background = QuizColors.tintGlow,
+        shadowOffset = QuizShadows.medium,
+        contentPadding = 12.dp,
+        onClick = onOpen,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = value,
-                fontFamily = RussoOneFamily,
-                fontSize = 16.sp,
-                color = QuizColors.ink,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(
+                imageVector = MangaIcons.Daily,
+                contentDescription = null,
+                tint = QuizColors.ink,
+                modifier = Modifier.size(32.dp),
             )
-            Text(
-                text = label.uppercase(),
-                fontWeight = FontWeight.Bold,
-                fontSize = 8.sp,
-                letterSpacing = 1.sp,
-                color = QuizColors.ink.copy(alpha = 0.5f),
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Дневной вызов",
+                    fontFamily = RussoOneFamily,
+                    fontSize = 16.sp,
+                    color = QuizColors.ink,
+                )
+                Text(
+                    text =
+                        if (attempt == null) {
+                            "Осталось $timeLeft"
+                        } else {
+                            val place = stats?.myRank?.let { " · ты #$it" }.orEmpty()
+                            "Угадано ${attempt.correctCount} из ${attempt.totalTracks}$place"
+                        },
+                    fontSize = 13.sp,
+                    color = QuizColors.ink.copy(alpha = 0.8f),
+                )
+                if (attempt != null) {
+                    Text(text = "Следующий через $timeLeft", fontSize = 12.sp, color = QuizColors.ink.copy(alpha = 0.8f))
+                }
+            }
+            if (attempt == null) {
+                MangaButton(
+                    label = "Играть",
+                    variant = MangaButtonVariant.Ink,
+                    onClick = onPlay,
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                )
+            } else {
+                Text(text = "✓", fontWeight = FontWeight.Bold, fontSize = 26.sp, color = QuizColors.ink)
+            }
         }
     }
 }
@@ -292,184 +234,44 @@ private fun CountdownCell(
 @Composable
 private fun StreakRow(
     streakDays: Int,
-    highScore: Int,
+    playedToday: Boolean,
+    onClick: () -> Unit,
 ) {
-    OffsetCard(
+    MangaPanel(
         modifier = Modifier.fillMaxWidth(),
-        background = solid(Color.White),
-        shadowOffset = QuizShadows.small + QuizStrokes.thin,
-        radius = 12.dp,
+        shadowOffset = QuizShadows.small,
+        contentPadding = 10.dp,
+        onClick = onClick,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 28.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors =
-                                    listOf(
-                                        QuizColors.flameHot,
-                                        QuizColors.flameMid,
-                                        QuizColors.streakFire,
-                                    ),
-                            ),
-                        )
-                        .border(QuizStrokes.panel, QuizColors.ink, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MangaIcons.Flame,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "СЕРИЯ · $streakDays ${dayWord(streakDays)}",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.5.sp,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
-                )
-                Spacer(Modifier.height(3.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    val onCount = (streakDays - 1).coerceIn(0, 7)
-                    val todayIndex = if (streakDays in 1..7) streakDays - 1 else -1
-                    repeat(7) { i ->
-                        val color =
-                            when {
-                                i == todayIndex -> QuizColors.streakFire
-                                i < onCount -> QuizColors.tint
-                                else -> Color.White
-                            }
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(14.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(color)
-                                    .border(QuizStrokes.thin, QuizColors.ink, RoundedCornerShape(3.dp)),
-                        )
-                    }
-                }
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "РЕКОРД",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.5.sp,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
-                )
-                Text(
-                    text = highScore.toString(),
-                    fontFamily = RussoOneFamily,
-                    fontSize = 26.sp,
-                    color = QuizColors.accentBlue,
-                )
-            }
-        }
-    }
-}
-
-private fun dayWord(n: Int): String {
-    val mod100 = n % 100
-    val mod10 = n % 10
-    return when {
-        mod100 in 11..14 -> "дней"
-        mod10 == 1 -> "день"
-        mod10 in 2..4 -> "дня"
-        else -> "дней"
-    }
-}
-
-@Composable
-private fun SectionHeading() {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .rotate(-1f)
-                    .padding(end = QuizStrokes.regular, bottom = QuizStrokes.regular)
-                    .drawBehind {
-                        val o = QuizStrokes.regular.toPx()
-                        val r = 6.dp.toPx()
-                        drawRoundRect(
-                            color = QuizColors.ink,
-                            topLeft = Offset(o, o),
-                            size = Size(size.width, size.height),
-                            cornerRadius = CornerRadius(r, r),
-                        )
-                    }
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White)
-                    .border(QuizStrokes.regular, QuizColors.ink, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-        ) {
-            Text(
-                text = "РЕЖИМ ИГРЫ",
-                fontFamily = BangersFamily,
-                fontSize = 18.sp,
-                letterSpacing = 1.5.sp,
-                color = QuizColors.ink,
+            Icon(
+                imageVector = MangaIcons.Flame,
+                contentDescription = null,
+                tint = if (streakDays > 0) QuizColors.streakFire else QuizColors.inkMuted,
+                modifier = Modifier.size(24.dp),
             )
-        }
-        Text(
-            text = "тапни чтобы начать →",
-            fontWeight = FontWeight.Medium,
-            fontSize = 10.sp,
-            color = QuizColors.ink.copy(alpha = 0.55f),
-        )
-    }
-}
-
-private data class ModeMeta(
-    val desc: String,
-    val valueColor: Color,
-)
-
-private fun modeMeta(mode: GameMode): ModeMeta =
-    when (mode) {
-        GameMode.EASY -> ModeMeta("Топовые ОПы", QuizColors.modeEasy)
-        GameMode.NORMAL -> ModeMeta("Известные ОПы", QuizColors.tintDeep)
-        GameMode.RANDOM -> ModeMeta("Любая песня", QuizColors.modeRandom)
-        GameMode.SHIT -> ModeMeta("Редкие · хардкор", QuizColors.modeShit)
-    }
-
-@Composable
-private fun ModeGrid(
-    bestScoreByMode: Map<GameMode, Int>,
-    recordModeJustSet: GameMode?,
-    onGameModeSelected: (GameMode) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GameMode.entries.chunked(2).forEach { row ->
-            Row(
-                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                row.forEach { mode ->
-                    ModeCard(
-                        mode = mode,
-                        best = bestScoreByMode[mode] ?: 0,
-                        isNew = recordModeJustSet == mode,
-                        modifier = Modifier.weight(1f).fillMaxHeight(),
-                        onClick = { onGameModeSelected(mode) },
-                    )
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
+            Text(
+                text =
+                    when {
+                        streakDays == 0 -> "Сыграй сегодня и начни серию"
+                        playedToday -> "Серия: ${daysText(streakDays)}. Сегодня засчитано"
+                        else -> "Серия: ${daysText(streakDays)}"
+                    },
+                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                color = QuizColors.ink,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = MangaIcons.ChevronRight,
+                contentDescription = null,
+                tint = QuizColors.ink,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -478,171 +280,77 @@ private fun ModeGrid(
 private fun ModeCard(
     mode: GameMode,
     best: Int,
-    isNew: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
-    val meta = modeMeta(mode)
-    OffsetCard(
+    SmallCard(
+        title = mode.shortLabel,
+        subtitle = if (best > 0) "Рекорд: $best" else "Ещё не играл",
         modifier = modifier,
-        background = solid(Color.White),
-        shadowOffset = QuizShadows.small + QuizStrokes.thin,
-        radius = 12.dp,
+        onClick = onClick,
+    ) { ModeIcon(mode, size = 44) }
+}
+
+@Composable
+private fun DuelCard(
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    SmallCard(
+        title = "Дуэль",
+        subtitle = "С другом по коду",
+        modifier = modifier,
+        background = QuizColors.hintPurple,
+        content = Color.White,
         onClick = onClick,
     ) {
-        Box {
-            Column(
-                modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Image(
-                    painter = painterResource(id = modeIconRes(mode)),
-                    contentDescription = null,
-                    modifier = Modifier.size(56.dp),
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = mode.shortLabel.uppercase(),
-                    fontFamily = RussoOneFamily,
-                    fontSize = 15.sp,
-                    letterSpacing = 1.5.sp,
-                    color = QuizColors.ink,
-                )
-                Text(
-                    text = meta.desc,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 9.sp,
-                    lineHeight = 13.sp,
-                    color = QuizColors.ink.copy(alpha = 0.55f),
-                )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .drawBehind {
-                                drawLine(
-                                    color = QuizColors.ink.copy(alpha = 0.18f),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = QuizStrokes.thin.toPx(),
-                                    pathEffect =
-                                        PathEffect.dashPathEffect(
-                                            floatArrayOf(6f, 6f),
-                                        ),
-                                )
-                            }
-                            .padding(top = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = "РЕКОРД",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.sp,
-                        letterSpacing = 1.sp,
-                        color = QuizColors.ink.copy(alpha = 0.5f),
-                    )
-                    Text(
-                        text = best.toString(),
-                        fontFamily = RussoOneFamily,
-                        fontSize = 16.sp,
-                        color = meta.valueColor,
-                    )
-                }
-            }
-            if (isNew) {
-                Box(
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 6.dp)
-                            .rotate(4f)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(QuizColors.streakFire)
-                            .border(QuizStrokes.thin, QuizColors.ink, RoundedCornerShape(2.dp))
-                            .padding(horizontal = 6.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = "НОВЫЙ!",
-                        fontFamily = BangersFamily,
-                        fontSize = 10.sp,
-                        letterSpacing = 1.sp,
-                        color = Color.White,
-                    )
-                }
+        Icon(imageVector = MangaIcons.Swords, contentDescription = null, tint = Color.White, modifier = Modifier.size(36.dp))
+    }
+}
+
+@Composable
+private fun SmallCard(
+    title: String,
+    subtitle: String,
+    modifier: Modifier,
+    background: Color = Color.White,
+    content: Color = QuizColors.ink,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit,
+) {
+    MangaPanel(
+        modifier = modifier,
+        background = background,
+        shadowOffset = QuizShadows.medium,
+        contentPadding = 10.dp,
+        onClick = onClick,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            icon()
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title.uppercase(), fontFamily = RussoOneFamily, fontSize = 15.sp, color = content, maxLines = 1)
+                Text(text = subtitle, fontSize = 12.sp, lineHeight = 15.sp, color = content.copy(alpha = 0.85f))
             }
         }
     }
 }
 
+/** The icon files have an opaque square background, so they are cut to a circle. */
 @Composable
-private fun DuelCta(onClick: () -> Unit) {
-    OffsetCard(
-        modifier = Modifier.fillMaxWidth(),
-        background =
-            Brush.linearGradient(
-                listOf(QuizColors.duelStart, QuizColors.hintPurple, QuizColors.duelEnd),
-            ),
-        shadowOffset = QuizShadows.small + QuizStrokes.thin,
-        radius = 12.dp,
-        onClick = onClick,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .rotate(-4f)
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White)
-                        .border(QuizStrokes.panel, QuizColors.ink, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MangaIcons.Versus,
-                    contentDescription = null,
-                    tint = QuizColors.ink,
-                    modifier = Modifier.size(34.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "ДУЭЛЬ",
-                    fontFamily = BangersFamily,
-                    fontSize = 20.sp,
-                    letterSpacing = 1.5.sp,
-                    color = Color.White,
-                )
-                Text(
-                    text = "Два игрока · одно устройство",
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 11.sp,
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-            }
-            Box(
-                modifier =
-                    Modifier
-                        .size(30.dp)
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .border(QuizStrokes.regular, QuizColors.ink, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = MangaIcons.ChevronRight,
-                    contentDescription = null,
-                    tint = QuizColors.ink,
-                    modifier = Modifier.size(16.dp),
-                )
-            }
-        }
-    }
+private fun ModeIcon(
+    mode: GameMode,
+    size: Int,
+) {
+    Image(
+        painter = painterResource(id = modeIconRes(mode)),
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.size(size.dp).clip(CircleShape).border(QuizStrokes.regular, QuizColors.ink, CircleShape),
+    )
 }
 
 private fun modeIconRes(mode: GameMode): Int =

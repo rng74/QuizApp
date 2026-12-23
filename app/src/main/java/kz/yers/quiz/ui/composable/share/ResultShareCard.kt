@@ -1,12 +1,10 @@
 package kz.yers.quiz.ui.composable.share
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,22 +18,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kz.yers.quiz.R
+import kz.yers.quiz.model.AnswerMark
+import kz.yers.quiz.ui.composable.manga.AnswerMarks
 import kz.yers.quiz.ui.composable.manga.ImpactText
-import kz.yers.quiz.ui.composable.manga.MangaChip
-import kz.yers.quiz.ui.composable.manga.MangaChipVariant
 import kz.yers.quiz.ui.composable.manga.MangaPanel
 import kz.yers.quiz.ui.composable.manga.SpeedLines
-import kz.yers.quiz.ui.theme.BangersFamily
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
 import kz.yers.quiz.ui.theme.QuizShadows
@@ -65,6 +58,7 @@ fun ResultShareCard(
     isNewRecord: Boolean,
     modeTint: Color,
     modeDisplayName: String?,
+    marks: List<AnswerMark>,
     size: Dp,
     modifier: Modifier = Modifier,
 ) {
@@ -94,59 +88,21 @@ fun ResultShareCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // Header section.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 ImpactText(
                     text = "АНИМЕ КВИЗ!",
-                    style =
-                        TextStyle(
-                            fontFamily = BangersFamily,
-                            fontSize = (32f * scale).sp,
-                            letterSpacing = (1f * scale).sp,
-                        ),
+                    style = TextStyle(fontFamily = RussoOneFamily, fontSize = (32f * scale).sp),
                     tintColor = modeTint,
                 )
                 Spacer(Modifier.height((4f * scale).dp))
                 Text(
-                    text = "Угадай аниме по саундтреку",
+                    text = listOfNotNull(modeDisplayName, "новый рекорд!".takeIf { isNewRecord }).joinToString(" · "),
                     fontFamily = RussoOneFamily,
-                    fontSize = (10f * scale).sp,
-                    letterSpacing = (1f * scale).sp,
-                    color = QuizColors.ink.copy(alpha = 0.7f),
-                    textAlign = TextAlign.Center,
+                    fontSize = (15f * scale).sp,
+                    color = QuizColors.ink,
                 )
-                if (isNewRecord) {
-                    Spacer(Modifier.height((10f * scale).dp))
-                    MangaPanel(
-                        modifier = Modifier.fillMaxWidth(),
-                        background = QuizColors.streakFire,
-                        shadowOffset = QuizShadows.medium,
-                        contentPadding = (8f * scale).dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.flame),
-                                contentDescription = null,
-                                modifier = Modifier.size((18f * scale).dp),
-                            )
-                            Spacer(Modifier.size((6f * scale).dp))
-                            Text(
-                                text = "НОВЫЙ РЕКОРД",
-                                color = Color.White,
-                                fontFamily = RussoOneFamily,
-                                fontSize = (12f * scale).sp,
-                                letterSpacing = (1.5f * scale).sp,
-                            )
-                        }
-                    }
-                }
             }
 
-            // Score section (middle).
             MangaPanel(
                 modifier = Modifier.fillMaxWidth(),
                 shadowOffset = QuizShadows.medium,
@@ -155,46 +111,45 @@ fun ResultShareCard(
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy((5f * scale).dp),
                 ) {
                     Text(
-                        text = "ВАШ РЕЗУЛЬТАТ",
+                        text = "МОЙ РЕЗУЛЬТАТ",
                         fontFamily = RussoOneFamily,
-                        fontSize = (10f * scale).sp,
-                        letterSpacing = (1.5f * scale).sp,
-                        color = QuizColors.ink.copy(alpha = 0.6f),
+                        fontSize = (12f * scale).sp,
+                        color = QuizColors.inkMuted,
                     )
-                    Spacer(Modifier.height((2f * scale).dp))
                     Text(
                         text = score.toString(),
-                        fontFamily = BangersFamily,
-                        fontSize = (64f * scale).sp,
+                        fontFamily = RussoOneFamily,
+                        fontSize = (58f * scale).sp,
                         color = QuizColors.accentBlue,
-                        fontWeight = FontWeight.Normal,
                         style = GlyphStyle,
                     )
+                    if (marks.isNotEmpty()) {
+                        Text(
+                            text = "Угадано ${marks.count { it == AnswerMark.CORRECT }} из ${marks.size}",
+                            fontFamily = RussoOneFamily,
+                            fontSize = (14f * scale).sp,
+                            color = QuizColors.ink,
+                        )
+                        AnswerMarks(marks = marks, cell = ((if (marks.size > 20) 14f else 18f) * scale).dp)
+                    }
                 }
             }
 
-            // Footer section.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (modeDisplayName != null) {
-                    MangaChip(
-                        label = modeDisplayName,
-                        variant =
-                            when {
-                                modeTint == QuizColors.modeShit -> MangaChipVariant.Red
-                                modeTint == QuizColors.modeRandom -> MangaChipVariant.Ink
-                                else -> MangaChipVariant.Tint
-                            },
-                    )
-                    Spacer(Modifier.height((6f * scale).dp))
-                }
                 Text(
-                    text = "kz.yers.quiz",
+                    text = "А ты сможешь?",
                     fontFamily = RussoOneFamily,
-                    fontSize = (9f * scale).sp,
-                    letterSpacing = (1.5f * scale).sp,
-                    color = QuizColors.ink.copy(alpha = 0.5f),
+                    fontSize = (17f * scale).sp,
+                    color = QuizColors.ink,
+                )
+                Text(
+                    text = "«Аниме Квиз» в Google Play",
+                    fontFamily = RussoOneFamily,
+                    fontSize = (12f * scale).sp,
+                    color = QuizColors.ink.copy(alpha = 0.75f),
                 )
             }
         }

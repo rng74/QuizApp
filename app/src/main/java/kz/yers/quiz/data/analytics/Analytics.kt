@@ -93,6 +93,7 @@ object Events {
     const val DAILY_REMINDER_SHOWN = "daily_reminder_shown"
 
     // Duel (async via Firestore)
+    const val DUEL_SETUP_OPENED = "duel_setup_opened"
     const val DUEL_CREATE = "duel_create"
     const val DUEL_JOIN = "duel_join"
     const val DUEL_ROUND_STARTED = "duel_round_started"
@@ -113,11 +114,13 @@ object Events {
     const val STREAK_MILESTONE = "streak_milestone"
 
     // Leaderboard / social
+    const val PLAYER_NAME_SET = "player_name_set"
     const val LEADERBOARD_LOAD = "leaderboard_load"
     const val FRIENDS_OPENED = "friends_opened"
     const val FRIEND_ADD_RESULT = "friend_add_result"
     const val FRIEND_REMOVED = "friend_removed"
     const val FRIEND_CODE_SHARED = "friend_code_shared"
+    const val DUEL_CODE_SHARED = "duel_code_shared"
 
     // Notifications
     const val NOTIF_PERMISSION_RESULT = "notif_permission_result"
@@ -146,11 +149,19 @@ object Params {
     const val QUESTION_INDEX = "question_index"
     const val TIME_REMAINING_MS = "time_remaining_ms"
     const val CORRECT = "correct" // bool
-    const val ENDED_VIA = "ended_via" // complete | wrong | timeout | skip | forfeit
+    const val ENDED_VIA = "ended_via" // complete | out_of_lives | quit | no_track
 
     const val HINT_TYPE = "hint_type" // FIFTY_FIFTY | REVEAL_LETTER | SKIP
     const val PRICE = "price"
     const val AD_FORMAT = "ad_format" // rewarded | interstitial
+    const val AD_PLACEMENT = "ad_placement" // hint | shop | revive | after_run
+    const val AD_PLATFORM = "ad_platform"
+    const val AD_SOURCE = "ad_source" // network that served the ad
+    const val AD_PRECISION = "ad_precision" // how exact the reported revenue is
+
+    // Firebase counts an event as revenue only when it carries both of these.
+    const val REVENUE = "value"
+    const val CURRENCY = "currency"
     const val COINS_DELTA = "coins_delta"
     const val COINS_SOURCE = "coins_source" // run | streak_bonus
     const val COINS_SINK = "coins_sink" // hint

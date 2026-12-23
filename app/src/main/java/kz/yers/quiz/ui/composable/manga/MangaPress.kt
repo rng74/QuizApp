@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kz.yers.quiz.model.LocalA11y
@@ -100,11 +102,13 @@ fun Modifier.mangaPressNudge(
 fun Modifier.mangaClickable(
     state: MangaPressState,
     enabled: Boolean = true,
+    role: Role = Role.Button,
     onClick: () -> Unit,
 ): Modifier =
     this.clickable(
         interactionSource = state.interactionSource,
         indication = null,
         enabled = enabled,
+        role = role,
         onClick = onClick,
     )

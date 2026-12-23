@@ -26,17 +26,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import kz.yers.quiz.BuildConfig
 import kz.yers.quiz.model.A11yState
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
+import kz.yers.quiz.ui.composable.manga.MangaDialog
 import kz.yers.quiz.ui.composable.manga.MangaIcons
 import kz.yers.quiz.ui.composable.manga.MangaPanel
 import kz.yers.quiz.ui.composable.manga.MangaSwitchRow
+import kz.yers.quiz.ui.composable.manga.icon
 import kz.yers.quiz.ui.composable.manga.mangaClickable
 import kz.yers.quiz.ui.composable.manga.mangaPressNudge
 import kz.yers.quiz.ui.composable.manga.rememberMangaPressState
@@ -51,6 +53,7 @@ import kz.yers.quiz.ui.theme.errorColor
 import kz.yers.quiz.ui.theme.successColor
 
 data class SettingsActions(
+    val onEditName: () -> Unit,
     val onPosterToggle: (Boolean) -> Unit,
     val onSoundToggle: (Boolean) -> Unit,
     val onReduceMotionToggle: (Boolean) -> Unit,
@@ -68,39 +71,32 @@ fun SettingsScreen(
     soundEnabled: Boolean,
     a11y: A11yState,
     actions: SettingsActions,
+    userName: String,
     showPrivacyOptions: Boolean = false,
 ) {
-    // Both destructive actions surface a confirm before firing the action — a stray
-    // tap on "Сбросить рекорд" or "Показать обучение снова" would otherwise blow
-    // away progress the player can't recover.
     var showResetDialog by remember { mutableStateOf(false) }
-    var showReplayDialog by remember { mutableStateOf(false) }
-    val onAskReset = { showResetDialog = true }
-    val onAskReplay = { showReplayDialog = true }
 
     if (showResetDialog) {
-        ConfirmDialog(
-            title = "Сбросить рекорд?",
-            body = "Текущий лучший счёт обнулится. Это нельзя отменить.",
-            confirmLabel = "СБРОСИТЬ",
-            onConfirm = {
-                showResetDialog = false
-                actions.onResetHighScore()
-            },
+        MangaDialog(
+            title = "Сбросить общий рекорд?",
+            body = "Лучший счёт в профиле обнулится. Рекорды по режимам и место в топе останутся.",
             onDismiss = { showResetDialog = false },
-        )
-    }
-    if (showReplayDialog) {
-        ConfirmDialog(
-            title = "Показать обучение снова?",
-            body = "При следующем запуске покажем 3 экрана с правилами.",
-            confirmLabel = "ПОКАЗАТЬ",
-            onConfirm = {
-                showReplayDialog = false
-                actions.onReplayTutorial()
-            },
-            onDismiss = { showReplayDialog = false },
-        )
+        ) {
+            MangaButton(
+                label = "Оставить",
+                onClick = { showResetDialog = false },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            MangaButton(
+                label = "Сбросить",
+                variant = MangaButtonVariant.Ghost,
+                onClick = {
+                    showResetDialog = false
+                    actions.onResetHighScore()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
     LazyColumn(
         modifier =
@@ -115,6 +111,12 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 SettingsSection(title = "ИГРА") {
+                    SettingsLinkRow(
+                        title = "Имя: $userName",
+                        subtitle = "Видно в рейтинге, дуэлях и у друзей",
+                        onClick = actions.onEditName,
+                    )
+                    Divider()
                     MangaSwitchRow(
                         label = "Постеры аниме",
                         description = "Показывать размытый постер во время трека",
@@ -163,41 +165,11 @@ fun SettingsScreen(
                 }
 
                 SettingsSection(title = "ПРОЧЕЕ") {
-                    val replayPress = rememberMangaPressState()
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .mangaClickable(replayPress, onClick = onAskReplay)
-                                .mangaPressNudge(replayPress)
-                                .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val scale = bodyScale()
-                        val family = bodyFontFamily()
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Показать обучение снова",
-                                color = QuizColors.ink,
-                                fontWeight = FontWeight.Medium,
-                                fontFamily = family,
-                                fontSize = (15f * scale).sp,
-                            )
-                            Text(
-                                text = "Покажет 3 экрана с правилами при следующем запуске",
-                                color = QuizColors.ink.copy(alpha = 0.6f),
-                                fontFamily = family,
-                                fontSize = (12f * scale).sp,
-                                lineHeight = (16f * scale).sp,
-                            )
-                        }
-                        Icon(
-                            imageVector = MangaIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = QuizColors.ink,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
+                    SettingsLinkRow(
+                        title = "Показать обучение снова",
+                        subtitle = "3 экрана с правилами игры",
+                        onClick = actions.onReplayTutorial,
+                    )
                     if (showPrivacyOptions) {
                         Divider()
                         SettingsLinkRow(
@@ -207,18 +179,17 @@ fun SettingsScreen(
                         )
                     }
                     Divider()
-                    Spacer(Modifier.height(8.dp))
-                    MangaButton(
-                        label = "СБРОСИТЬ РЕКОРД",
-                        variant = MangaButtonVariant.Ghost,
-                        onClick = onAskReset,
-                        modifier = Modifier.fillMaxWidth(),
+                    SettingsLinkRow(
+                        title = "Сбросить общий рекорд",
+                        subtitle = "Лучший счёт в профиле",
+                        titleColor = QuizColors.modeShit,
+                        onClick = { showResetDialog = true },
                     )
                 }
 
                 Text(
                     text = "Версия ${BuildConfig.VERSION_NAME} · сборка ${BuildConfig.VERSION_CODE}",
-                    color = QuizColors.ink.copy(alpha = 0.4f),
+                    color = QuizColors.inkMuted,
                     fontSize = 11.sp,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -233,6 +204,7 @@ fun SettingsScreen(
 private fun SettingsLinkRow(
     title: String,
     subtitle: String,
+    titleColor: Color = QuizColors.ink,
     onClick: () -> Unit,
 ) {
     val press = rememberMangaPressState()
@@ -250,14 +222,14 @@ private fun SettingsLinkRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = QuizColors.ink,
+                color = titleColor,
                 fontWeight = FontWeight.Medium,
                 fontFamily = family,
                 fontSize = (15f * scale).sp,
             )
             Text(
                 text = subtitle,
-                color = QuizColors.ink.copy(alpha = 0.6f),
+                color = QuizColors.inkMuted,
                 fontFamily = family,
                 fontSize = (12f * scale).sp,
                 lineHeight = (16f * scale).sp,
@@ -283,7 +255,7 @@ private fun SettingsSection(
             fontFamily = RussoOneFamily,
             fontSize = 12.sp,
             letterSpacing = 1.5.sp,
-            color = QuizColors.ink.copy(alpha = 0.6f),
+            color = QuizColors.inkMuted,
         )
         Spacer(Modifier.height(8.dp))
         MangaPanel(
@@ -307,60 +279,6 @@ private fun Divider() {
                 .height(1.dp)
                 .background(QuizColors.ink.copy(alpha = 0.12f)),
     )
-}
-
-/** Minimal manga-styled confirm dialog. Reuses MangaPanel + MangaButton — no material3 AlertDialog. */
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    body: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Dialog(onDismissRequest = onDismiss) {
-        MangaPanel(
-            modifier = Modifier.fillMaxWidth(),
-            shadowOffset = QuizShadows.medium,
-            contentPadding = 18.dp,
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = title,
-                    fontFamily = RussoOneFamily,
-                    fontSize = 18.sp,
-                    letterSpacing = 1.sp,
-                    color = QuizColors.ink,
-                )
-                val scale = bodyScale()
-                Text(
-                    text = body,
-                    fontFamily = bodyFontFamily(),
-                    fontSize = (14f * scale).sp,
-                    lineHeight = (19f * scale).sp,
-                    color = QuizColors.ink.copy(alpha = 0.8f),
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MangaButton(
-                        label = "ОТМЕНА",
-                        variant = MangaButtonVariant.Ghost,
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MangaButton(
-                        label = confirmLabel,
-                        variant = MangaButtonVariant.Tint,
-                        onClick = onConfirm,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
 }
 
 @Composable

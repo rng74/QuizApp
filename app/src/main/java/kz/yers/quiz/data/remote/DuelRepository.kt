@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -112,6 +113,8 @@ class DuelRepository(
             }
             error("could not allocate a unique duel code")
         }.getOrElse { throwable ->
+            // Not a failure: the player left while this was connecting.
+            if (throwable is CancellationException) throw throwable
             // The "Offline" result is a catch-all — the actual cause is usually
             // ONE of: (a) genuine no-network, (b) Firebase Anonymous Auth not
             // enabled in the console, (c) Firestore database not provisioned,
@@ -168,6 +171,7 @@ class DuelRepository(
                     },
                 )
             }.getOrElse {
+                if (it is CancellationException) throw it
                 capturedError = it
                 DuelJoinResult.Offline
             }

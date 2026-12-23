@@ -5,15 +5,16 @@ enum class AchievementVariant { Gold, Silver, Fire, Purple, Regular }
 enum class AchievementId(
     val title: String,
     val variant: AchievementVariant,
+    val condition: String,
 ) {
-    TopRanked("ТОП-10", AchievementVariant.Gold),
-    Streak30("30 ДНЕЙ", AchievementVariant.Fire),
-    Played100("100 ИГР", AchievementVariant.Silver),
-    Lightning("МОЛНИЯ", AchievementVariant.Purple),
-    ConnoisseurFinish("ШАРЮ", AchievementVariant.Regular),
-    FirstWin("ПЕРВАЯ", AchievementVariant.Regular),
-    Streak7("7 ДНЕЙ", AchievementVariant.Fire),
-    Played10("10 ИГР", AchievementVariant.Silver),
+    TopRanked("100 ОЧКОВ", AchievementVariant.Gold, "Поставь рекорд от 100 очков"),
+    Streak30("30 ДНЕЙ", AchievementVariant.Fire, "Играй 30 дней подряд"),
+    Played100("100 ИГР", AchievementVariant.Silver, "Сыграй 100 раз"),
+    Lightning("МОЛНИЯ", AchievementVariant.Purple, "Набери 200 очков за одну игру"),
+    ConnoisseurFinish("ШАРЮ", AchievementVariant.Regular, "Сыграй в режиме «Шарю»"),
+    FirstWin("ПЕРВАЯ", AchievementVariant.Regular, "Сыграй первую игру"),
+    Streak7("7 ДНЕЙ", AchievementVariant.Fire, "Играй 7 дней подряд"),
+    Played10("10 ИГР", AchievementVariant.Silver, "Сыграй 10 раз"),
 }
 
 data class UserStats(

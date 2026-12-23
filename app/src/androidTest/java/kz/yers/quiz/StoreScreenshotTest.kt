@@ -84,7 +84,7 @@ class StoreScreenshotTest {
             composeRule.activity.viewModel.onboardingResolved.value
         }
         Log.i(TAG, "onboarding resolved, app state = ${composeRule.activity.viewModel.appState.value}")
-        runOnMain { composeRule.activity.viewModel.completeOnboarding() }
+        runOnMain { composeRule.activity.viewModel.completeOnboarding(play = false) }
         composeRule.waitForIdle()
 
         // 1. Seed demo data BEFORE Home renders so the streak row + coins pill

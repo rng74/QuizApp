@@ -20,6 +20,15 @@ class InterstitialPolicyTest {
     }
 
     @Test
+    fun runsCarryOverBetweenAppLaunches() {
+        val firstSession = policyAfterRuns(2)
+        val nextSession = InterstitialPolicy(runsSinceLast = firstSession.runsSinceLast)
+        assertFalse(nextSession.shouldShow(nowMs = 0, launchCount = 2))
+        nextSession.onRunFinished()
+        assertTrue(nextSession.shouldShow(nowMs = 0, launchCount = 3))
+    }
+
+    @Test
     fun resetsRunCounterAndEnforcesThreeMinuteGap() {
         val p = policyAfterRuns(3)
         p.onInterstitialShown(nowMs = 1_000)

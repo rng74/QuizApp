@@ -23,6 +23,9 @@ interface RunHistoryDao {
     @Query("SELECT MAX(score) FROM run_history")
     suspend fun overallBestScore(): Int?
 
+    @Query("SELECT mode FROM run_history WHERE mode != 'DAILY' ORDER BY createdAt DESC LIMIT 1")
+    suspend fun lastSoloMode(): String?
+
     @Query("SELECT COUNT(*) FROM run_history")
     suspend fun totalRuns(): Int
 

@@ -2,6 +2,7 @@ package kz.yers.quiz.ui.composable.screen
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.keyframes
@@ -10,30 +11,36 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,23 +50,32 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kz.yers.quiz.BASE_URL
 import kz.yers.quiz.QuizAppViewModel
 import kz.yers.quiz.R
@@ -75,10 +91,12 @@ import kz.yers.quiz.ui.composable.hints.RewardedAdEffect
 import kz.yers.quiz.ui.composable.manga.ImpactText
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
+import kz.yers.quiz.ui.composable.manga.MangaDialog
+import kz.yers.quiz.ui.composable.manga.MangaIcons
 import kz.yers.quiz.ui.composable.manga.MangaPanel
-import kz.yers.quiz.ui.composable.manga.SpeechBubble
 import kz.yers.quiz.ui.composable.manga.mangaClickable
 import kz.yers.quiz.ui.composable.manga.mangaPressNudge
+import kz.yers.quiz.ui.composable.manga.mangaPressShadow
 import kz.yers.quiz.ui.composable.manga.rememberMangaPressState
 import kz.yers.quiz.ui.theme.QuizColors
 import kz.yers.quiz.ui.theme.QuizRadii
@@ -106,7 +124,9 @@ fun QuizScreen(
     timeRemaining: Long,
     maxTime: Long,
     score: Int,
-    streak: Int,
+    questionNumber: Int,
+    correctInRow: Int = 0,
+    lastPoints: Int = 0,
     isPosterEnabled: Boolean,
     totalQuestions: Int = 30,
     modeTint: Color? = null,
@@ -121,25 +141,44 @@ fun QuizScreen(
     reviveAdPending: Boolean = false,
     onAnswerSelected: (String) -> Unit,
     onNextQuestion: () -> Unit,
-    onPlaybackReady: () -> Unit,
-    onPlaybackError: () -> Unit = {},
+    onPlaybackReady: (QuizQuestion) -> Unit,
+    onPlaybackFailed: (QuizQuestion, reason: String) -> Unit = { _, _ -> },
+    // Answers unlock once the track is playing; until then the clock stands still too.
+    trackReady: Boolean = true,
+    trackProblem: Boolean = false,
+    trackAttempt: Int = 0,
+    // Daily and duel: the track can't be replaced, but the run can go on without it.
+    trackSetFixed: Boolean = false,
+    onRetryTrack: () -> Unit = {},
+    onPlayWithoutTrack: () -> Unit = {},
+    onFinishWithoutTrack: () -> Unit = {},
+    quitWarning: String = "Прогресс не сохранится.",
+    quitIsFree: Boolean = false,
+    exitAsked: Boolean = false,
+    onAskExit: () -> Unit = {},
+    onDismissExit: () -> Unit = {},
     onUseHint: (HintType) -> Unit = {},
     onRequestAd: (HintType) -> Unit = {},
     onAdComplete: () -> Unit = {},
-    onAdCancel: () -> Unit = {},
+    onAdCancel: (unavailable: Boolean) -> Unit = {},
     onClose: () -> Unit = {},
     onAcceptRevive: () -> Unit = {},
     onDeclineRevive: () -> Unit = {},
     onReviveAdResult: (earned: Boolean) -> Unit = {},
 ) {
-    var showExitDialog by remember { mutableStateOf(false) }
     // System back during a run mirrors the × button: confirm before forfeiting.
-    BackHandler(enabled = !showExitDialog) { showExitDialog = true }
+    BackHandler(enabled = !exitAsked) { onAskExit() }
     val tint = modeTint ?: QuizColors.tint
     val a11y = LocalA11y.current
     val haptic = LocalHapticFeedback.current
     val correctSurface = successColor()
     val errorSurface = errorColor()
+    // The hints appear right where "Дальше" was: a double tap on it must not spend one.
+    var hintsArmed by remember(question) { mutableStateOf(false) }
+    LaunchedEffect(question) {
+        delay(DOUBLE_TAP_MS)
+        hintsArmed = true
+    }
     val timerProgress by remember(timeRemaining) {
         mutableFloatStateOf(timeRemaining / maxTime.toFloat())
     }
@@ -148,27 +187,11 @@ fun QuizScreen(
 
     var previousScore by remember { mutableIntStateOf(score) }
     val scale = remember { Animatable(1f) }
-    val density = LocalDensity.current
-    val imageHeight = 220.dp
 
     val shakeAnim = remember { Animatable(0f) }
 
     val isCorrect = userAnswer != null && userAnswer == question.correctAnswer.titleRu
     val isWrong = userAnswer != null && !isCorrect
-
-    // Stable feedback used by the big overlay. Captured on the userAnswer transition so a
-    // `question` change before `userAnswer` clears (during onNextQuestion) doesn't flip the
-    // displayed result. The SideEffect-backed fallback keeps the last value visible while the
-    // exit animation runs after userAnswer becomes null.
-    val capturedPick: Boolean? =
-        remember(userAnswer) {
-            if (userAnswer != null) userAnswer == question.correctAnswer.titleRu else null
-        }
-    var lastPickCorrect by remember { mutableStateOf(false) }
-    SideEffect {
-        if (capturedPick != null) lastPickCorrect = capturedPick
-    }
-    val overlayCorrect = capturedPick ?: lastPickCorrect
 
     LaunchedEffect(userAnswer) {
         if (isCorrect) {
@@ -205,12 +228,139 @@ fun QuizScreen(
         }
     }
 
-    Box(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .background(QuizColors.paper),
-    ) {
+    // Keeps playing through the answer reveal: hearing the track while its title shows is the
+    // payoff. The game moves on with the button, never on clip end.
+    AudioPlayer(
+        url = BASE_URL + question.correctAnswer.songLink,
+        attempt = trackAttempt,
+        paused = pendingAdType != null || reviveAdPending || (exitAsked && !trackSetFixed),
+        onPlaybackReady = { onPlaybackReady(question) },
+        onPlaybackFailed = { reason -> onPlaybackFailed(question, reason) },
+    )
+
+    Box(modifier = Modifier.fillMaxSize().background(QuizColors.paper)) {
+        Column(modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp)) {
+            // On its side a phone has no height to spare: everything goes into one row.
+            val wide = LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp }
+            val progress: @Composable RowScope.() -> Unit = {
+                if (lives != null) LivesIndicator(lives = lives, maxLives = maxLives)
+                Text(
+                    text = "${questionNumber.coerceAtMost(totalQuestions)} / $totalQuestions",
+                    fontFamily = RussoOneFamily,
+                    fontSize = 14.sp,
+                    color = QuizColors.inkMuted,
+                )
+            }
+            val points: @Composable RowScope.() -> Unit = {
+                if (correctInRow >= HOT_STREAK) HotStreak(correctInRow)
+                ScoreChip(score = score, tint = tint, modifier = Modifier.scale(scale.value))
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = if (wide) 4.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CloseButton(onClick = onAskExit)
+                if (wide) progress()
+                TimerBar(progress = timerProgress, color = timerColor, modifier = Modifier.weight(1f))
+                SecondsLeft(
+                    timeRemaining = timeRemaining,
+                    critical = isTimerCritical,
+                    pulse = userAnswer == null && !a11y.reduceMotion,
+                )
+                if (wide) points()
+            }
+            if (!wide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    progress()
+                    Spacer(Modifier.weight(1f))
+                    points()
+                }
+            }
+            QuizBody(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                poster = { posterModifier ->
+                    PosterPanel(
+                        question = question,
+                        userAnswer = userAnswer,
+                        lastPoints = lastPoints,
+                        isPosterEnabled = isPosterEnabled,
+                        loading = !trackReady && !trackProblem,
+                        caption =
+                            questionHintState.revealedFirstLetter?.let { stringResource(R.string.hint_revealed_letter, it) }
+                                ?: "Из какого аниме этот трек?".takeUnless { hintsAvailable },
+                        modifier = posterModifier,
+                    )
+                },
+                action = {
+                    // The hints and "Дальше" share one slot, so the answers never move.
+                    Box(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (userAnswer != null) {
+                            if (!reviveOffered && !reviveAdPending) {
+                                val runContinues = (isCorrect || lives == null || lives > 0) && questionNumber < totalQuestions
+                                NextButton(
+                                    label = stringResource(if (runContinues) R.string.next_question else R.string.check_results),
+                                    onClick = onNextQuestion,
+                                )
+                            }
+                        } else if (hintsAvailable) {
+                            HintBar(
+                                fiftyFiftyCount = hintInventory.fiftyFifty,
+                                revealCount = hintInventory.revealLetter,
+                                skipCount = hintInventory.skip,
+                                fiftyFiftyDisabled = questionHintState.fiftyFiftyUsed || !trackReady || !hintsArmed,
+                                revealDisabled = questionHintState.revealUsed || !trackReady || !hintsArmed,
+                                skipDisabled = !hintsArmed,
+                                onUseHint = onUseHint,
+                                onRequestAd = onRequestAd,
+                            )
+                        }
+                    }
+                },
+                answers = { compact ->
+                    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)) {
+                        question.options.forEach { option ->
+                            val optionCorrect = userAnswer != null && option == question.correctAnswer.titleRu
+                            val optionSelectedWrong = userAnswer != null && userAnswer == option && !optionCorrect
+                            val eliminated = userAnswer == null && option in questionHintState.eliminatedOptions
+                            OptionTile(
+                                text = option,
+                                minHeight = if (compact) 48.dp else 52.dp,
+                                modifier =
+                                    if (optionSelectedWrong) {
+                                        Modifier.offset { IntOffset(shakeAnim.value.roundToInt(), 0) }
+                                    } else {
+                                        Modifier
+                                    },
+                                highlight =
+                                    when {
+                                        optionCorrect -> correctSurface
+                                        optionSelectedWrong -> errorSurface
+                                        else -> null
+                                    },
+                                iconGlyph =
+                                    when {
+                                        optionCorrect -> "✓"
+                                        optionSelectedWrong || eliminated -> "✕"
+                                        else -> null
+                                    },
+                                enabled = userAnswer == null && trackReady && !eliminated,
+                                dimmed = eliminated || (userAnswer != null && !optionCorrect && !optionSelectedWrong),
+                                onClick = { onAnswerSelected(option) },
+                            )
+                        }
+                    }
+                },
+            )
+        }
+
         if (isCorrect && !a11y.reduceMotion) {
             KonfettiView(
                 modifier = Modifier.fillMaxSize(),
@@ -237,297 +387,387 @@ fun QuizScreen(
             )
         }
 
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-        ) {
-            // Top: timer bar + score chip + streak.
-            TimerBar(progress = timerProgress, color = timerColor)
-            Spacer(Modifier.height(12.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CloseButton(onClick = { showExitDialog = true })
-                Spacer(Modifier.width(10.dp))
-                ScoreChip(score = score, tint = tint, modifier = Modifier.scale(scale.value))
-                if (lives != null) {
-                    Spacer(Modifier.width(8.dp))
-                    LivesIndicator(lives = lives, maxLives = maxLives)
-                }
-                if (streak > 5) {
-                    Spacer(Modifier.width(8.dp))
-                    Image(
-                        painter = painterResource(id = R.drawable.flame),
-                        contentDescription = null,
-                        modifier = Modifier.size(36.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = "${(streak).coerceAtMost(totalQuestions)}/$totalQuestions",
-                    fontFamily = RussoOneFamily,
-                    fontSize = 13.sp,
-                    color = QuizColors.ink.copy(alpha = 0.6f),
-                    letterSpacing = 1.sp,
-                )
-            }
-
-            Spacer(Modifier.height(16.dp))
-
-            // Poster panel.
-            MangaPanel(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(imageHeight),
-                contentPadding = 0.dp,
-                shadowOffset = QuizShadows.medium,
-                background = QuizColors.paper2,
-            ) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (isPosterEnabled) {
-                        BlurredImage(
-                            url = BASE_URL + question.correctAnswer.posterLink,
-                            isBlurred = userAnswer == null,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(QuizRadii.card)),
-                        )
-                    }
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        colors =
-                                            listOf(
-                                                Color.Transparent,
-                                                Color.Black.copy(alpha = 0.6f),
-                                            ),
-                                        startY = 0f,
-                                        endY = with(density) { imageHeight.toPx() },
-                                    ),
-                                ),
-                    )
-                    if (userAnswer != null) {
-                        TrackReveal(
-                            title = question.correctAnswer.titleRu,
-                            track = "${question.correctAnswer.albumName} · ${question.correctAnswer.songName}",
-                            modifier = Modifier.align(Alignment.BottomStart),
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(20.dp))
-
-            AudioPlayer(
-                url = BASE_URL + question.correctAnswer.songLink,
-                // Keeps playing through the answer reveal — hearing the track while its title
-                // shows is the payoff. The player advances with the button, never on clip end.
-                needPlay = true,
-                paused = pendingAdType != null || reviveAdPending,
-                onPlaybackReady = onPlaybackReady,
-                onPlaybackEnded = {},
-                onPlaybackError = { onPlaybackError() },
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            if (hintsAvailable && userAnswer == null) {
-                HintBar(
-                    fiftyFiftyCount = hintInventory.fiftyFifty,
-                    revealCount = hintInventory.revealLetter,
-                    skipCount = hintInventory.skip,
-                    fiftyFiftyDisabled = questionHintState.fiftyFiftyUsed,
-                    revealDisabled = questionHintState.revealUsed,
-                    onUseHint = onUseHint,
-                    onRequestAd = onRequestAd,
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-
-            if (questionHintState.revealedFirstLetter != null && userAnswer == null) {
-                SpeechBubble(
-                    text = stringResource(R.string.hint_revealed_letter, questionHintState.revealedFirstLetter),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(12.dp))
-            }
-
-            // Answer options — 2x2 grid.
-            val opts = question.options
-            opts.chunked(2).forEach { rowOpts ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    rowOpts.forEach { option ->
-                        val optionCorrect = userAnswer != null && option == question.correctAnswer.titleRu
-                        val optionSelectedWrong = userAnswer != null && userAnswer == option && !optionCorrect
-                        val eliminated = userAnswer == null && option in questionHintState.eliminatedOptions
-
-                        val selectionShake =
-                            if (optionSelectedWrong) {
-                                Modifier.offset { IntOffset(shakeAnim.value.roundToInt(), 0) }
-                            } else {
-                                Modifier
-                            }
-
-                        OptionTile(
-                            text = option,
-                            modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .then(selectionShake),
-                            highlight =
-                                when {
-                                    optionCorrect -> correctSurface
-                                    optionSelectedWrong -> errorSurface
-                                    else -> null
-                                },
-                            iconGlyph =
-                                when {
-                                    optionCorrect -> "✓"
-                                    optionSelectedWrong -> "✕"
-                                    eliminated -> "✕"
-                                    else -> null
-                                },
-                            enabled = userAnswer == null && !eliminated,
-                            dimmed = eliminated,
-                            onClick = { onAnswerSelected(option) },
-                        )
-                    }
-                    if (rowOpts.size == 1) Spacer(Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            if (userAnswer != null && !reviveOffered && !reviveAdPending) {
-                val runContinues = (isCorrect || lives == null || lives > 0) && streak < totalQuestions
-                MangaButton(
-                    label =
-                        if (runContinues) {
-                            stringResource(R.string.next_question)
-                        } else {
-                            stringResource(R.string.check_results)
-                        },
-                    variant = if (runContinues) MangaButtonVariant.Tint else MangaButtonVariant.Ink,
-                    onClick = onNextQuestion,
-                    modifier = Modifier.fillMaxWidth(),
-                    minHeight = 56.dp,
-                )
-            }
-        }
-
-        // Big celebratory feedback overlay — Bangers display, fades+scales in/out (or static when
-        // reduce-motion is on). Always paired with a redundant ✓/✕ glyph for colour-blind safety.
-        val enter =
-            if (a11y.reduceMotion) {
-                fadeIn(animationSpec = tween(120))
-            } else {
-                fadeIn(animationSpec = tween(180)) +
-                    scaleIn(
-                        initialScale = 0.4f,
-                        animationSpec =
-                            spring(
-                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                stiffness = Spring.StiffnessMedium,
-                            ),
-                    )
-            }
-        val exit =
-            if (a11y.reduceMotion) {
-                fadeOut(animationSpec = tween(120))
-            } else {
-                fadeOut(animationSpec = tween(120)) +
-                    scaleOut(targetScale = 0.85f, animationSpec = tween(120))
-            }
-        AnimatedVisibility(
-            visible = userAnswer != null,
-            enter = enter,
-            exit = exit,
-            modifier =
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 80.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Image(
-                    modifier = Modifier.height(180.dp).fillMaxWidth().padding(top = 16.dp),
-                    contentScale = ContentScale.FillWidth,
-                    painter = painterResource(id = R.drawable.burst),
-                    contentDescription = null,
-                )
-                ImpactText(
-                    text =
-                        when {
-                            overlayCorrect -> "ВЕРНО!"
-                            userAnswer == QuizAppViewModel.TIMED_OUT -> "ВРЕМЯ!"
-                            else -> "МИМО!"
-                        },
-                    style = MaterialTheme.typography.displayLarge,
-                    tintColor = if (overlayCorrect) correctSurface else errorSurface,
-                )
-            }
-        }
-
         RewardedAdEffect(
             active = pendingAdType != null,
+            placement = "hint",
             onReward = onAdComplete,
             onDismiss = onAdCancel,
         )
         RewardedAdEffect(
             active = reviveAdPending,
+            placement = "revive",
             onReward = { onReviveAdResult(true) },
             onDismiss = { onReviveAdResult(false) },
         )
 
         if (reviveOffered) {
-            AlertDialog(
-                onDismissRequest = onDeclineRevive,
-                title = { Text("Жизни закончились") },
-                text = { Text("Посмотри рекламу — получишь ещё одну жизнь и продолжишь забег.") },
-                confirmButton = {
-                    TextButton(onClick = onAcceptRevive) {
-                        Text("+1 ЖИЗНЬ ▶", color = tint, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = onDeclineRevive) {
-                        Text("Завершить")
-                    }
-                },
-            )
+            // It opens over the button just tapped: a double tap must neither end the run nor start an ad.
+            var armed by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(DOUBLE_TAP_MS)
+                armed = true
+            }
+            MangaDialog(
+                title = "Жизни кончились",
+                body = "Посмотри рекламу и продолжи с того же места. Счёт сохранится.",
+                onDismiss = { if (armed) onDeclineRevive() },
+                closeOnTapOutside = false,
+            ) {
+                MangaButton(
+                    label = "+1 жизнь за рекламу",
+                    onClick = { if (armed) onAcceptRevive() },
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 56.dp,
+                )
+                MangaButton(
+                    label = "Завершить",
+                    variant = MangaButtonVariant.Ghost,
+                    onClick = { if (armed) onDeclineRevive() },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
-        if (showExitDialog) {
-            AlertDialog(
-                onDismissRequest = { showExitDialog = false },
-                title = { Text("Выйти из викторины?") },
-                text = { Text("Прогресс не сохранится.") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showExitDialog = false
-                        onClose()
-                    }) {
-                        Text("Выйти", color = errorSurface)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showExitDialog = false }) {
-                        Text("Остаться")
-                    }
-                },
-            )
+        if (trackProblem && !exitAsked) {
+            MangaDialog(
+                title = "Трек не загрузился",
+                body = "Проверь интернет и попробуй ещё раз. Штрафа за это нет.",
+                onDismiss = onAskExit,
+                closeOnTapOutside = false,
+            ) {
+                MangaButton(
+                    label = "Повторить",
+                    onClick = onRetryTrack,
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 56.dp,
+                )
+                if (trackSetFixed) {
+                    MangaButton(
+                        label = "Играть без звука",
+                        variant = MangaButtonVariant.Ghost,
+                        onClick = onPlayWithoutTrack,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    MangaButton(
+                        label = "Выйти",
+                        variant = MangaButtonVariant.Ghost,
+                        onClick = if (quitIsFree) onClose else onAskExit,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    MangaButton(
+                        label = "Завершить",
+                        variant = MangaButtonVariant.Ghost,
+                        onClick = onFinishWithoutTrack,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
         }
+
+        if (exitAsked) {
+            MangaDialog(title = "Выйти из игры?", body = quitWarning, onDismiss = onDismissExit) {
+                MangaButton(
+                    label = "Остаться",
+                    onClick = onDismissExit,
+                    modifier = Modifier.fillMaxWidth(),
+                    minHeight = 56.dp,
+                )
+                MangaButton(
+                    label = "Выйти",
+                    variant = MangaButtonVariant.Ghost,
+                    onClick = onClose,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+/** Right answers in a row that count as a hot streak. */
+private const val HOT_STREAK = 3
+private const val BIG_FEEDBACK_MS = 800L
+private const val DOUBLE_TAP_MS = 500L
+private val MIN_POSTER_HEIGHT = 48.dp
+private val ANSWERS_GAP = 6.dp
+
+/** On a poster lower than this the title gets one line, or it would run into the verdict. */
+private val LOW_POSTER_HEIGHT = 130.dp
+
+/** Lower still (split screen) there is room for the title only; the answers show the verdict. */
+private val TINY_POSTER_HEIGHT = 76.dp
+
+/** Below this the rows get tighter, so that the poster and all four answers still fit. */
+private val COMPACT_BODY_HEIGHT = 440.dp
+
+/** Lower still the answers have to scroll: no height is spent on setting the slot apart. */
+private val TINY_BODY_HEIGHT = 360.dp
+
+/**
+ * Poster on top, then the answers, then the hints / "Дальше" slot at the very bottom, set apart
+ * from the answers. The poster takes whatever height is left. The slot is never scrolled away: when
+ * even the smallest poster doesn't fit (split screen, huge fonts), only the answers scroll. On a
+ * wide screen the poster and the slot stand on the left, the answers on the right.
+ */
+@Composable
+private fun QuizBody(
+    poster: @Composable (Modifier) -> Unit,
+    action: @Composable () -> Unit,
+    answers: @Composable (compact: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier = modifier) {
+        val compact = maxHeight < COMPACT_BODY_HEIGHT
+        val slotGap =
+            when {
+                maxHeight < TINY_BODY_HEIGHT -> 4.dp
+                compact -> 8.dp
+                else -> 14.dp
+            }
+        if (maxWidth > maxHeight) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    poster(Modifier.weight(1f).fillMaxWidth())
+                    Box(Modifier.padding(top = slotGap)) { action() }
+                }
+                Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) { answers(compact) }
+            }
+        } else {
+            Layout(
+                content = {
+                    poster(Modifier)
+                    Box(modifier = Modifier.padding(top = ANSWERS_GAP).verticalScroll(rememberScrollState())) { answers(compact) }
+                    Box(Modifier.padding(top = slotGap)) { action() }
+                },
+            ) { (posterItem, answersItem, actionItem), constraints ->
+                val width = constraints.maxWidth
+                val height = constraints.maxHeight
+                val slot = actionItem.measure(constraints.copy(minHeight = 0))
+                val free = (height - slot.height).coerceAtLeast(0)
+                val posterHeight =
+                    (free - answersItem.maxIntrinsicHeight(width))
+                        .coerceAtLeast(MIN_POSTER_HEIGHT.roundToPx())
+                        .coerceAtMost(free)
+                val top = posterItem.measure(Constraints.fixed(width, posterHeight))
+                val middle = answersItem.measure(Constraints(width, width, 0, free - posterHeight))
+                layout(width, height) {
+                    top.place(0, 0)
+                    middle.place(0, posterHeight)
+                    slot.place(0, height - slot.height)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The one thing to do after an answer. Ink, because no answer is ever filled with it: the mode
+ * colors get too close to the green and red of the answers. It slides in to catch the eye.
+ */
+@Composable
+private fun NextButton(
+    label: String,
+    onClick: () -> Unit,
+) {
+    val reduceMotion = LocalA11y.current.reduceMotion
+    val entrance = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, tween(durationMillis = 220)) }
+    MangaButton(
+        label = label,
+        variant = MangaButtonVariant.Ink,
+        onClick = onClick,
+        modifier =
+            Modifier.fillMaxWidth().graphicsLayer {
+                translationY = (1f - entrance.value) * size.height
+                alpha = entrance.value
+            },
+        minHeight = 56.dp,
+        trailingIcon = {
+            Icon(imageVector = MangaIcons.Forward, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+        },
+    )
+}
+
+@Composable
+private fun PosterPanel(
+    question: QuizQuestion,
+    userAnswer: String?,
+    lastPoints: Int,
+    isPosterEnabled: Boolean,
+    loading: Boolean,
+    caption: String?,
+    modifier: Modifier = Modifier,
+) {
+    val answered = userAnswer != null
+    val correct = userAnswer == question.correctAnswer.titleRu
+    val color = if (correct) successColor() else errorColor()
+    val reduceMotion = LocalA11y.current.reduceMotion
+    // The verdict first fills the poster, then shrinks to a stamp so the poster can be seen.
+    var bigFeedback by remember(question) { mutableStateOf(true) }
+    LaunchedEffect(question, answered) {
+        if (answered) {
+            delay(BIG_FEEDBACK_MS)
+            bigFeedback = false
+        }
+    }
+    MangaPanel(
+        modifier = modifier,
+        contentPadding = 0.dp,
+        shadowOffset = QuizShadows.medium,
+        background = QuizColors.posterPlaceholder,
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val lowPoster = maxHeight < LOW_POSTER_HEIGHT
+            val tinyPoster = maxHeight < TINY_POSTER_HEIGHT
+            if (isPosterEnabled) {
+                BlurredImage(
+                    url = BASE_URL + question.correctAnswer.posterLink,
+                    isBlurred = !answered,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Text(text = "♪", color = Color.White, fontSize = 72.sp, modifier = Modifier.align(Alignment.Center))
+            }
+            if (answered) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))),
+                )
+                TrackReveal(
+                    title = question.correctAnswer.titleRu,
+                    track = "${question.correctAnswer.albumName} · ${question.correctAnswer.songName}".takeUnless { tinyPoster },
+                    titleLines = if (lowPoster) 1 else 2,
+                    modifier = Modifier.align(Alignment.BottomStart),
+                )
+            }
+            if (loading) TrackLoading(modifier = Modifier.align(Alignment.Center))
+            if (caption != null && !answered) {
+                Text(
+                    text = caption,
+                    fontFamily = RussoOneFamily,
+                    fontSize = 16.sp,
+                    color = QuizColors.ink,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(12.dp)
+                            .clip(RoundedCornerShape(QuizRadii.button))
+                            .background(Color.White)
+                            .border(QuizStrokes.panel, QuizColors.ink, RoundedCornerShape(QuizRadii.button))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                )
+            }
+            val verdict =
+                when {
+                    correct -> "ВЕРНО! +$lastPoints"
+                    userAnswer == QuizAppViewModel.TIMED_OUT -> "ВРЕМЯ!"
+                    else -> "МИМО!"
+                }
+            if (answered && !bigFeedback && !tinyPoster) {
+                Text(
+                    text = verdict,
+                    fontFamily = RussoOneFamily,
+                    fontSize = 16.sp,
+                    color = QuizColors.ink,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp)
+                            .rotate(4f)
+                            .clip(RoundedCornerShape(QuizRadii.card))
+                            .background(Color.White)
+                            .border(QuizStrokes.hero, color, RoundedCornerShape(QuizRadii.card))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            AnimatedVisibility(
+                visible = answered && bigFeedback,
+                enter =
+                    if (reduceMotion) {
+                        fadeIn(tween(120))
+                    } else {
+                        fadeIn(tween(150)) +
+                            scaleIn(
+                                initialScale = 0.5f,
+                                animationSpec =
+                                    spring(
+                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        stiffness = Spring.StiffnessMedium,
+                                    ),
+                            )
+                    },
+                // Nothing to show on the way out once the next question is here.
+                exit = if (answered) fadeOut(tween(120)) else ExitTransition.None,
+                modifier = Modifier.align(Alignment.Center),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(id = R.drawable.burst),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    ImpactText(
+                        text = verdict,
+                        style = MaterialTheme.typography.displayMedium,
+                        color = Color.White,
+                        tintColor = color,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecondsLeft(
+    timeRemaining: Long,
+    critical: Boolean,
+    pulse: Boolean,
+) {
+    // Swells at the start of every last second.
+    val beat = if (critical && pulse && timeRemaining > 0L) (timeRemaining % 1000L) / 1000f else 0f
+    Text(
+        text = ((timeRemaining + 999L) / 1000L).toString(),
+        fontFamily = RussoOneFamily,
+        fontSize = 24.sp,
+        color = if (critical) errorColor() else QuizColors.ink,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.widthIn(min = 36.dp).scale(1f + 0.25f * beat),
+    )
+}
+
+@Composable
+private fun HotStreak(count: Int) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = "$count подряд" },
+    ) {
+        Icon(
+            imageVector = MangaIcons.Flame,
+            contentDescription = null,
+            tint = QuizColors.streakFire,
+            modifier = Modifier.size(22.dp),
+        )
+        Text(text = "×$count", fontFamily = RussoOneFamily, fontSize = 16.sp, color = QuizColors.ink)
+    }
+}
+
+@Composable
+private fun TrackLoading(modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator(
+            color = Color.White,
+            strokeWidth = 3.dp,
+            modifier = Modifier.size(32.dp),
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(text = "Загружаем трек…", color = Color.White, fontSize = 13.sp)
     }
 }
 
@@ -537,19 +777,26 @@ private fun LivesIndicator(
     maxLives: Int,
 ) {
     val description = "Жизни: $lives из $maxLives"
-    Text(
-        text = "♥".repeat(lives.coerceIn(0, maxLives)) + "♡".repeat((maxLives - lives).coerceIn(0, maxLives)),
-        color = errorColor(),
-        fontSize = 20.sp,
-        letterSpacing = 1.sp,
-        modifier = Modifier.semantics { contentDescription = description },
-    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description },
+    ) {
+        repeat(maxLives) { i ->
+            Icon(
+                imageVector = if (i < lives) MangaIcons.Heart else MangaIcons.HeartEmpty,
+                contentDescription = null,
+                tint = if (i < lives) QuizColors.streakFire else QuizColors.inkMuted,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+    }
 }
 
 @Composable
 private fun TrackReveal(
     title: String,
-    track: String,
+    track: String?,
+    titleLines: Int,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(12.dp)) {
@@ -558,16 +805,18 @@ private fun TrackReveal(
             color = Color.White,
             fontFamily = RussoOneFamily,
             fontSize = 18.sp,
-            maxLines = 2,
+            maxLines = titleLines,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            text = track,
-            color = Color.White.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (track != null) {
+            Text(
+                text = track,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -578,7 +827,7 @@ private fun CloseButton(onClick: () -> Unit) {
     Box(
         modifier =
             Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(shape)
                 .background(Color.White)
                 .border(QuizStrokes.regular, QuizColors.ink, shape)
@@ -586,8 +835,8 @@ private fun CloseButton(onClick: () -> Unit) {
                 .mangaPressNudge(press),
         contentAlignment = Alignment.Center,
     ) {
-        androidx.compose.material3.Icon(
-            imageVector = kz.yers.quiz.ui.composable.manga.MangaIcons.Close,
+        Icon(
+            imageVector = MangaIcons.Close,
             contentDescription = "Закрыть",
             tint = QuizColors.ink,
             modifier = Modifier.size(20.dp),
@@ -599,13 +848,13 @@ private fun CloseButton(onClick: () -> Unit) {
 private fun TimerBar(
     progress: Float,
     color: Color,
+    modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(QuizRadii.pill)
     Box(
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .height(14.dp)
+            modifier
+                .height(20.dp)
                 .clip(shape)
                 .background(Color.White)
                 .border(QuizStrokes.regular, QuizColors.ink, shape),
@@ -614,7 +863,7 @@ private fun TimerBar(
             modifier =
                 Modifier
                     .fillMaxWidth(fraction = progress.coerceIn(0f, 1f))
-                    .height(14.dp)
+                    .height(20.dp)
                     .clip(shape)
                     .background(color),
         )
@@ -628,28 +877,27 @@ private fun ScoreChip(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(QuizRadii.pill)
+    val content = QuizColors.on(tint)
     Row(
         modifier =
             modifier
                 .clip(shape)
                 .background(tint)
-                .border(QuizStrokes.panel, QuizColors.ink, shape)
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .border(QuizStrokes.regular, QuizColors.ink, shape)
+                .padding(horizontal = 12.dp, vertical = 4.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "Счёт: $score" },
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            text = score.toString(),
-            fontFamily = RussoOneFamily,
-            fontSize = 18.sp,
-            letterSpacing = 1.sp,
-            color = QuizColors.ink,
-        )
+        Icon(imageVector = MangaIcons.Star, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+        Text(text = score.toString(), fontFamily = RussoOneFamily, fontSize = 18.sp, color = content)
     }
 }
 
 @Composable
 private fun OptionTile(
     text: String,
+    minHeight: Dp,
     modifier: Modifier,
     highlight: Color?,
     iconGlyph: String?,
@@ -657,72 +905,57 @@ private fun OptionTile(
     dimmed: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val borderColor =
-        when {
-            dimmed -> QuizColors.ink.copy(alpha = 0.35f)
-            else -> highlight ?: QuizColors.ink
-        }
-    val borderWidth = if (highlight != null) QuizStrokes.hero else QuizStrokes.panel
-    val backgroundColor =
-        when {
-            dimmed -> QuizColors.ink.copy(alpha = 0.06f)
-            highlight != null -> highlight.copy(alpha = 0.15f)
-            else -> Color.White
-        }
-    val textAlpha =
-        when {
-            dimmed -> 0.35f
-            enabled || highlight != null -> 1f
-            else -> 0.6f
-        }
     val shape = RoundedCornerShape(QuizRadii.button)
     val press = rememberMangaPressState(enabled)
-    Box(
+    val scale = bodyScale()
+    Row(
         modifier =
             modifier
-                .padding(end = QuizShadows.small, bottom = QuizShadows.small)
-                .clip(shape)
-                .background(backgroundColor)
-                .border(borderWidth, borderColor, shape)
-                .then(
-                    if (enabled) {
-                        Modifier.mangaClickable(press, onClick = onClick)
-                    } else {
-                        Modifier
+                .fillMaxWidth()
+                .padding(end = QuizShadows.medium, bottom = QuizShadows.medium)
+                .mangaPressShadow(
+                    state = press,
+                    restingShadow = QuizShadows.medium,
+                    pressedShadow = 0.dp,
+                    enabled = !dimmed,
+                ).clip(shape)
+                .background(
+                    when {
+                        dimmed -> QuizColors.paper2
+                        highlight != null -> highlight.copy(alpha = 0.22f).compositeOver(Color.White)
+                        else -> Color.White
                     },
-                ).mangaPressNudge(press)
-                .padding(horizontal = 12.dp, vertical = 14.dp),
-        contentAlignment = Alignment.Center,
+                ).border(
+                    width = if (highlight != null) QuizStrokes.hero else QuizStrokes.panel,
+                    color = highlight ?: QuizColors.ink.copy(alpha = if (dimmed) 0.3f else 1f),
+                    shape = shape,
+                ).mangaClickable(press, enabled = enabled, onClick = onClick)
+                .defaultMinSize(minHeight = minHeight)
+                .padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = text,
+            color = QuizColors.ink.copy(alpha = if (dimmed) 0.5f else 1f),
+            fontWeight = FontWeight.Medium,
+            fontFamily = bodyFontFamily(),
+            fontSize = (16f * scale).sp,
+            lineHeight = (19f * scale).sp,
+            // Two lines hold the longest titles; the cap keeps the tile height predictable.
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        // Always reserved, so the title doesn't reflow when the mark appears.
+        Box(modifier = Modifier.width(28.dp), contentAlignment = Alignment.Center) {
             if (iconGlyph != null) {
                 Text(
                     text = iconGlyph,
-                    color =
-                        when {
-                            dimmed -> QuizColors.ink.copy(alpha = 0.4f)
-                            else -> highlight ?: QuizColors.ink
-                        },
+                    color = QuizColors.ink.copy(alpha = if (dimmed) 0.5f else 1f),
                     fontWeight = FontWeight.Bold,
                     fontSize = 22.sp,
                 )
-                Spacer(Modifier.width(8.dp))
             }
-            val scale = bodyScale()
-            Text(
-                text = text,
-                color = QuizColors.ink.copy(alpha = textAlpha),
-                fontWeight = FontWeight.Medium,
-                fontFamily = bodyFontFamily(),
-                fontSize = (14f * scale).sp,
-                lineHeight = (18f * scale).sp,
-                // Long anime titles ("Атака на Титанов: Финальный сезон Часть 2", 39 chars)
-                // would otherwise blow the tile out at largerText=true / fontScale=1.3.
-                // Two-line cap with ellipsis keeps the row height predictable.
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Start,
-            )
         }
     }
 }
