@@ -13,8 +13,9 @@ import com.google.firebase.analytics.FirebaseAnalytics
  *  - Event names: lower_snake_case, < 40 chars (Firebase limit).
  *  - Param names: lower_snake_case, < 40 chars; value types limited to
  *    String / Long / Double / Int / Bool (Bundle).
- *  - NO PII: never send player names, friend uids, anime titles, raw search text.
- *  - Counts and categorical buckets, not free text.
+ *  - NO PII: never send player names, friend uids or anything a player typed.
+ *  - Counts and categorical buckets, not free text. The one exception is [Params.ANIME]: a title
+ *    from our own catalog, needed to see which anime players really recognise.
  *
  * Call sites should reference [Events] + [Params] constants — typo-proof and
  * one place to audit the analytics schema before submitting to Firebase console.
@@ -149,6 +150,7 @@ object Params {
     const val QUESTION_INDEX = "question_index"
     const val TIME_REMAINING_MS = "time_remaining_ms"
     const val CORRECT = "correct" // bool
+    const val ANIME = "anime" // title_ru of the right answer, not of the chosen one
     const val ENDED_VIA = "ended_via" // complete | out_of_lives | quit | no_track
 
     const val HINT_TYPE = "hint_type" // FIFTY_FIFTY | REVEAL_LETTER | SKIP

@@ -21,11 +21,15 @@ Event names are in `data/analytics/Analytics.kt`. Set the same period length for
 before 6.1 is 25 November to 22 December 2026. Firebase can show the wrong period after a reload: check the
 dates before you copy anything.
 
+`anime`, `correct` and `mode` show up in reports only if they are registered as event-scoped custom
+dimensions (Analytics > Custom definitions), and only from the day they were registered.
+
 ## What to calculate
 
 | Question | How |
 |---|---|
 | Is a game too hard? | `quiz_answered` / `quiz_started`, and `revive_offered` / `quiz_finished` (lives ran out) |
+| Which anime are too hard? | `quiz_answered` by `anime`: share with `correct` = 1, at least 30 answers each, since 6.1 |
 | Do they want another one? | `quiz_started` per user |
 | Do they come back? | day 1 and day 7 retention |
 | Does the daily work? | `daily_opened` > `daily_started`, by users |

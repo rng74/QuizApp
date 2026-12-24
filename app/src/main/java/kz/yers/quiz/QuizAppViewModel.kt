@@ -1241,7 +1241,8 @@ class QuizAppViewModel(
     private fun onTimeUp() {
         // Don't end the run instantly: park on the question so the correct answer is revealed,
         // and let the "results" button (moveToNextQuestion) finish the run as a miss.
-        if (appState.value !is AppState.Quiz || userAnswer.value != null) return
+        val state = appState.value as? AppState.Quiz ?: return
+        if (userAnswer.value != null) return
         userAnswer.value = TIMED_OUT
         correctInRow.intValue = 0
         runMarks += AnswerMark.WRONG
@@ -1249,7 +1250,8 @@ class QuizAppViewModel(
         analytics.log(
             Events.QUIZ_ANSWERED,
             Params.MODE to mode(),
-            Params.QUESTION_INDEX to (appState.value as AppState.Quiz).currentQuestionIndex,
+            Params.QUESTION_INDEX to state.currentQuestionIndex,
+            Params.ANIME to state.currentQuestion.correctAnswer.titleRu,
             Params.CORRECT to false,
             Params.TIME_REMAINING_MS to 0L,
         )
@@ -1283,6 +1285,7 @@ class QuizAppViewModel(
             Events.QUIZ_ANSWERED,
             Params.MODE to mode(),
             Params.QUESTION_INDEX to state.currentQuestionIndex,
+            Params.ANIME to state.currentQuestion.correctAnswer.titleRu,
             Params.CORRECT to isCorrect,
             Params.TIME_REMAINING_MS to timeRemainingMs,
         )
