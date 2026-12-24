@@ -1,6 +1,6 @@
-# Google Play Store Listing — kz.yers.quiz v5.0
+# Google Play Store Listing — kz.yers.quiz v6.1
 
-Released as **versionCode 5 / versionName "5.0"**. App is Russian-only by design,
+For **versionCode 7 / versionName "6.1"**. App is Russian-only by design,
 so default locale = `ru-RU`. Optional English fallback included below for users
 whose device locale doesn't match `ru` (US users see this on the web Play Store).
 
@@ -9,114 +9,86 @@ Map this document 1-to-1 to:
 
 ---
 
-## 1 · App name  (Play Console: "App name", max 30 chars displayed)
+## 1 · App name  (Play Console: "App name", max 30 chars)
 
-Pick one — ranked by my preference. Russian for the default locale.
+```
+Угадай аниме по саундтреку
+```
 
-1. **Аниме Квиз: угадай OST**  ·  22 chars  ·  *recommended* — brand + clear
-   anime-music keyword for search.
-2. **Угадай аниме по саундтреку**  ·  26 chars — what `strings.xml` carries
-   today; descriptive but no brand.
-3. **Аниме Квиз — угадай трек**  ·  24 chars — brand + slightly softer "трек".
-4. **Аниме Квиз**  ·  10 chars — punchy, brand-only; loses search keywords.
-
-If you change `app_name` in `strings.xml`, make sure it stays ≤ 26 chars so it
-also fits under the launcher icon on most Android devices without truncation.
+26 chars. It is the live name: keep it, the app is first or second for "угадай аниме" and
+"угадай аниме по музыке" with it. The brand «Аниме Квиз» goes into the short description.
 
 ---
 
 ## 2 · Short description  (Play Console: "Short description", max 80 chars)
 
-Russian, ordered by my preference. The Play Store renders this on the search
-result tile and at the top of the page, so it has to read in one breath.
-
-1. **Угадай аниме по саундтреку. Дуэли с друзьями, дневной челлендж, рекорды.**  ·  72 chars
-2. **Слушай OST и угадывай аниме! Дуэли по коду, дневной вызов, лидерборд.**  ·  70 chars
-3. **Угадай аниме за 10 секунд. Каждый день новый трек, дуэль с другом.**  ·  65 chars
+```
+Аниме квиз по музыке: слушай опенинг и угадывай. Дуэли и 5 треков каждый день.
+```
 
 ---
 
 ## 3 · Full description  (Play Console: "Full description", max 4000 chars)
 
-Copy-paste the block below verbatim into Play Console. Play Console will accept
-plain text + simple line breaks; no markdown.
+Plain text, copy as is. Every claim below was checked against the 6.1 code and
+`info.json` (15 426 tracks, 2 550 titles).
 
 ```
-🎵 АНИМЕ КВИЗ — УГАДАЙ ПО САУНДТРЕКУ
+Включается трек из аниме. У тебя 10 секунд и 4 варианта ответа. Узнаешь, откуда он?
 
-Узнаёшь любимое аниме по первым секундам OP, ED или вставки? Тогда тебе сюда.
-Игра построена на ассоциации «трек ↔ аниме»: слушаешь — выбираешь — зарабатываешь очки.
+«Угадай аниме по саундтреку» — это музыкальный квиз по опенингам, эндингам и другим трекам из аниме. В базе больше 15 000 треков из 2500 аниме: от хитов до того, что помнят единицы.
 
-🎮 РЕЖИМЫ ИГРЫ
-• Лёгкий — только хиты, рейтинг 8.3+
-• Нормальный — крепкая база, рейтинг 7.5+
-• Случайный — что выпадет, то и слушаешь
-• Хардкор — забытые треки и нишевые сезоны
+КАК ИГРАТЬ
+Слушай трек и выбирай аниме. Чем быстрее ответишь, тем больше очков. После ответа игра покажет, из какого аниме был трек и как он называется.
 
-🔥 ДНЕВНОЙ ВЫЗОВ
-5 треков на всех — для каждого игрока в мире одинаковые. Двойные очки. Серия из подряд сыгранных дней — копи, не теряй.
+ЧЕТЫРЕ РЕЖИМА
+• Изи: опенинги самых популярных аниме
+• Норм: опенинги известных аниме
+• Рандом: любой трек из базы
+• Шарю: редкие аниме для знатоков
+В «Изи» и «Норм» игра начинается с хитов и постепенно становится сложнее. В каждом режиме свой рекорд и три жизни на игру.
 
-⚔️ ДУЭЛЬ С ДРУГОМ
-Создаёшь дуэль — получаешь 6-символьный код. Делишься с другом — он подключается. Оба слушают один и тот же набор из 10 треков (без подсматривания), потом сравниваете счёт. Никаких аккаунтов и регистраций.
+ДНЕВНОЙ ВЫЗОВ
+Каждый день 5 новых треков, одинаковых для всех игроков. Очки двойные, попытка одна. Играй каждый день: за каждые 7 дней подряд получишь 50 монет.
 
-👥 ДРУЗЬЯ И ЛИДЕРБОРД
-Глобальный топ-30 и личный рейтинг. Добавляешь друзей по коду — видишь их рекорды рядом со своим.
+ДУЭЛЬ С ДРУГОМ
+Создай игру и отправь другу код. Вы угадываете одни и те же 10 треков. У кого больше очков, тот победил.
 
-💡 ПОДСКАЗКИ
-• 50/50 — убирает два неверных варианта
-• Буква — открывает первую букву названия
-• Пропуск — двигаешься дальше без штрафа
-Покупаешь за монеты или смотришь короткую рекламу.
+ТОП И ДРУЗЬЯ
+Выбери имя и попади в топ-30. Добавь друзей по коду и сравнивай рекорды.
 
-🏆 МОНЕТЫ
-Зарабатываешь за каждый верный ответ, плюс бонус за пройденный забег и за каждые 7 дней серии. Тратишь на подсказки в магазине.
+ПОДСКАЗКИ
+• 50/50 убирает два неверных варианта
+• «Буква» открывает первую букву названия
+• «Пропуск» переходит к следующему треку без потери жизни
+Подсказки можно купить за монеты, которые ты получаешь в игре, или получить за просмотр рекламы.
 
-❤️ ТРИ ЖИЗНИ
-Ошибка или таймаут отнимают жизнь. После каждого ответа — название аниме и трека. Закончились жизни — можно продолжить за рекламу.
+УДОБНО ИГРАТЬ
+• Можно отключить постеры и угадывать только по звуку
+• Крупный шрифт и шрифт для людей с дислексией
+• Цвета для дальтоников
+• Режим без лишних анимаций
 
-🎌 СТИЛЬ
-Манга-дизайн: страницы в стиле комикса, рукописные шрифты, акценты «дон!». Не очередной плоский Material.
-
-♿ ДОСТУПНОСТЬ
-• Режим уменьшенного движения — отключает анимации
-• Дальтоник-режим — синий вместо зелёного, оранжевый вместо красного
-• Крупный шрифт +20%
-• Шрифт Lexend для читаемости при дислексии
-
-🔒 ПРИВАТНОСТЬ
-Никаких аккаунтов, email и паролей — только анонимный вход. Для работы игры, аналитики и рекламы используются идентификаторы устройства (подробности — в разделе «Безопасность данных»).
-
-📡 ЧТО НУЖНО
-• Интернет — для загрузки треков и работы дуэлей/лидерборда
-• Android 7.0 (API 24) и выше
-• Лучше с наушниками
-
-———
-Нашёл баг или есть идея? Напиши в Play-консоли в «Связь с разработчиком».
+Регистрация не нужна. Для игры нужен интернет. В приложении есть реклама.
 ```
-
-**Hits these limits, with breathing room:** ~1900 chars used out of 4000 max.
-Room to add e.g. a "Что нового в 5.0" block or a partner-aniclub credit later.
 
 ---
 
-## 4 · Release notes / "What's new" for v5.0  (max 500 chars)
+## 4 · Release notes / "What's new" for v6.1  (max 500 chars)
 
 Play Console: **Releases → Production → Edit release → "Release notes"** (per
 locale). Russian:
 
 ```
-v5.0 — большой полировочный апдейт
-• Реальные награды AdMob вместо тестовых
-• Восстановление данных при обновлении (раньше серии и друзья обнулялись)
-• Исправлен размытый постер на Android 11 / Galaxy A03
-• Стабильность на устройствах с 2 ГБ ОЗУ
-• Дуэль теперь корректно показывает причину сбоя
-• Доступность: подтверждения сброса, крупные тапа, плюрализация времени
-• Аналитика для будущих улучшений
+• Новый подбор: в «Изи» и «Норм» теперь самые известные аниме, а игра начинается с хитов
+• Новый дизайн: крупные ответы и понятная главная
+• Если трек не загрузился, жизнь больше не отнимается
+• Таймер останавливается, когда приложение свёрнуто
+• Выбери имя для топа и дуэлей
+• В приглашениях для друзей теперь есть ссылка на игру
+• Дневной вызов: исправлены серия и подсчёт попыток
+• Игра удобнее на маленьких экранах и с крупным шрифтом
 ```
-
-≈ 360 chars — fits.
 
 ---
 
@@ -142,8 +114,8 @@ Listen to the first seconds of an OP, ED or insert and pick the anime. Score
 beats the clock — answer faster, score higher.
 
 GAME MODES
-• Easy — chart hits, rating 8.3+
-• Normal — solid base, rating 7.5+
+• Easy — openings of the best known anime
+• Normal — openings of well known anime
 • Random — anything from the catalog
 • Hardcore — obscure tracks and niche seasons
 
@@ -174,14 +146,14 @@ gameplay, analytics and ads — see the Data safety section.
 
 ## 6 · Visual assets  ·  what's required, current status, dimensions
 
-These are the four Play-Console fields under **Graphics**. I cannot author
-binary images from a terminal — these are the user-action items.
+These are the Play Console fields under **Graphics**. `python tools/store_images.py` builds the
+screenshots and the feature graphic from the raw captures in `store/source/`.
 
 | Field | Required? | Spec | Current state |
 |---|---|---|---|
-| **App icon** | required | 512×512 PNG, 32-bit, no alpha (web Play Store icon — separate from launcher) | ❌ Missing. Today `android:icon` points at `@drawable/launch` (a single JPEG in `mipmap-hdpi/`). Need Image Asset Studio to generate the full adaptive set + a 512×512 export for Play. |
-| **Feature graphic** | required | 1024×500 PNG/JPG, no transparency | ❌ Missing. Use the manga style — speech-bubble logo, dark ink border, halftone hatching. Bangers/Russo One title. |
-| **Phone screenshots** | required (≥ 2, max 8) | 16:9 to 9:16, short edge 320-3840px | ❌ Missing. See section 7 below for the suggested shot list. |
+| **App icon** | required | 512×512 PNG, 32-bit, no alpha (web Play Store icon — separate from launcher) | ✅ Live on the store page. |
+| **Feature graphic** | required | 1024×500 PNG/JPG, no transparency | ✅ Ready for 6.1: `store/feature_graphic.png`. |
+| **Phone screenshots** | required (≥ 2, max 8) | 9:16 or 16:9, each side 320-3840px | ✅ Ready for 6.1 in `store/screenshots/`, see section 7. |
 | **7" tablet screenshots** | optional | 16:9 to 9:16, short edge 320-3840px | Skip unless you want broader Play Console favorability. |
 | **10" tablet screenshots** | optional | same | Skip — app isn't tablet-adaptive yet. |
 | **Promo video** | optional | YouTube URL | Skip. |
@@ -210,49 +182,28 @@ android:roundIcon="@drawable/launch"
 
 ---
 
-## 7 · Phone screenshot shot list
+## 7 · Phone screenshots  (`store/screenshots/`, 1080×1920 PNG)
 
-Recommended order (Play renders left-to-right; first 2 do most of the lifting).
+Upload in this order. The first two do most of the work.
 
-1. **Home / mode picker** — `GameModeMenuScreen`. The 2×2 mode grid + daily
-   hero + streak row. Caption: "Четыре режима, ежедневный вызов, серия".
-2. **Quiz in progress** — `QuizScreen` mid-question with the blurred poster
-   visible, timer running, hint bar at the bottom. Caption: "10 секунд на ответ".
-3. **Result screen** — `ResultScreen` with a perfect run, "+N МОНЕТ", share
-   button. Caption: "Награды за каждый трек".
-4. **Daily challenge** — `DailyChallengeScreen` showing the countdown +
-   live stats (place / players / solved). Caption: "5 треков на всех".
-5. **Duel setup** — `DuelSetupScreen` with the 6-character code generated +
-   share sheet. Caption: "Дуэль по коду".
-6. **Leaderboard** — `LeaderboardScreen` top-30. Caption: "Глобальный рейтинг".
-7. **Profile / achievements** — `ProfileScreen` with the streak calendar +
-   unlocked badges. Caption: "Прогресс и достижения".
-8. **Hint shop** — `HintShopScreen` with the three hint cards + coin balance.
-   Caption: "Магазин подсказок".
+1. `1_quiz.png`: Угадай аниме по треку
+2. `2_answer.png`: Узнай, что играло
+3. `3_daily.png`: Каждый день 5 новых треков
+4. `4_duel.png`: Дуэль с другом по коду
+5. `5_modes.png`: 4 режима, от хитов до редких
+6. `6_share.png`: Похвастайся результатом
 
-### How to capture cleanly
+Texts, screenshots and the feature graphic were saved as a draft in Play Console on 2026-12-23.
+Send the draft for review together with the 6.1 bundle.
 
-- Use a Pixel 7 / Pixel 8 emulator (1080×2400) so the aspect ratio matches what
-  Play renders best.
-- `adb shell screencap -p /sdcard/01.png && adb pull /sdcard/01.png` (or use
-  Android Studio Logcat → Screenshot button — it crops the status bar
-  automatically).
-- For consistent demo data:
-  - Set `userPrefs.userName` to "Yers" before capturing.
-  - Pre-seed `coins` to a roomy number (e.g. 1240) so the pill reads well.
-  - Run a quick warm-up quiz so the streak shows a few days.
-- If you want a flawless "magic moment" shot, run with `LocalA11y.reduceMotion =
-  false` so animations bloom (konfetti on correct answer, score pulse).
-
-If you'd like, I can write a Compose UI test under `androidTest/` that drives
-the app to each of these states and captures a PNG to `app/build/screenshots/` —
-say the word and I'll wire it.
+The quiz shots are taken with posters turned off in Settings, on purpose: anime artwork on the
+store page is not ours to show.
 
 ---
 
 ## 8 · Content rating, target audience, data safety
 
-Play Console will refuse the v5.0 release until each of these is current.
+Play Console will refuse a release until each of these is current.
 
 ### Content rating questionnaire  (Policy → App content → Content ratings)
 - Violence: **No**
@@ -262,9 +213,9 @@ Play Console will refuse the v5.0 release until each of these is current.
 - Drugs/alcohol/tobacco: **No**
 - Gambling: **No** (rewarded ads + virtual coins are NOT gambling per Google's
   definition because the coins are non-cashable)
-- User-generated content: **No** (player names are user-typed but not surfaced
-  publicly beyond leaderboard/friends; consider declaring "Yes — but limited"
-  if Google flags it)
+- User-generated content: since 6.1 the app asks players for a name, and everyone sees it in
+  the leaderboard and duels. Answer the questions about users seeing each other's content
+  accordingly, not with a plain **No**.
 
 Expected rating after submission: **PEGI 3 / ESRB Everyone / IARC 3+**.
 
@@ -314,9 +265,8 @@ audio recordings, files.
 1. **Promote a closed test track first.** Internal testing (up to 100 testers
    by email) → Closed testing → Production. Each track lets you catch a
    region-specific bug before the public rollout.
-2. **Use staged rollout for Production.** Start at 10 % for 24 h, then 50 %,
-   then 100 %. If the Crashlytics dashboard spikes during the 10 % phase, you
-   pause without affecting the existing v4 user base.
+2. **Rollout.** 6.1 goes to 100 % at once: it changes the track selection, so 6.0 and 6.1 players get
+   different daily and duel tracks. For releases that leave the selection alone, start at 20 %.
 3. **Run pre-launch report.** Play Console auto-runs your APK on a fleet of
    real devices. It will catch the A03-class memory issues we've been chasing
    *before* real users see them — see the report after upload.
@@ -330,18 +280,3 @@ audio recordings, files.
 5. **Remove your dev device from AdMob test devices.** Play Console → AdMob
    account → Settings (gear) → Test devices — make sure no device IDs are
    pinned there for the production app.
-
----
-
-## 10 · TL;DR — what I can hand to you vs. what you need to make
-
-- **From me, ready to paste:** title options, short description, full
-  description, release notes, English fallback copy, content-rating /
-  data-safety / ads answers.
-- **From you, in design tools / on a device:**
-  - 512×512 Play icon PNG.
-  - Adaptive launcher icon set via Image Asset Studio.
-  - 1024×500 feature graphic.
-  - 2-8 phone screenshots from the list in §7.
-- **Optional from me:** Compose UI test that drives the app through the §7
-  shot list and exports PNGs — ask if you want it.

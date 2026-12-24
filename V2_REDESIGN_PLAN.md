@@ -1,5 +1,8 @@
 # V2 Redesign — Manga Direction Roadmap
 
+> Plans now live in [ROADMAP.md](ROADMAP.md). This file stays as the design and backend reference.
+> Track selection below is outdated: since 6.1 it goes by popularity, see `repo/QuestionPicker.kt`.
+
 This document captures the full v2 vision (from the Claude Design handoff bundle
 *Anime Quiz Design System*) and the path from the **current** code to it. The
 v2 main menu + navigation contract have been implemented; **everything marked
