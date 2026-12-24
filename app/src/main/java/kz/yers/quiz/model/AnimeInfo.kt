@@ -17,4 +17,7 @@ data class AnimeInfo(
     val posterLink: String = "",
     @SerializedName("rating")
     val rating: Float = 0.0f,
+    /** How many Shikimori users have watched it; 0 when unknown. See tools/update_popularity.py. */
+    @SerializedName("popularity")
+    val popularity: Int = 0,
 )

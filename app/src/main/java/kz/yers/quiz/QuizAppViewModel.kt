@@ -867,7 +867,7 @@ class QuizAppViewModel(
             viewModelScope.launch {
                 val questions =
                     loadOrEmpty {
-                        repository.getSeededQuestions(s.seed, DuelState.DUEL_QUESTIONS, 7.5f)
+                        repository.getDuelQuestions(s.seed, DuelState.DUEL_QUESTIONS)
                     }
                 if (questions.isEmpty()) {
                     isDuelRun = false
@@ -901,6 +901,7 @@ class QuizAppViewModel(
         timeRemaining.longValue = maxTimePerQuestion
         trackReady.value = false
         trackProblem.value = false
+        repository.markAsked(quizQuestions[index].correctAnswer.titleRu)
         appState.value =
             AppState.Quiz(currentQuestion = quizQuestions[index], currentQuestionIndex = index)
     }
@@ -1048,12 +1049,7 @@ class QuizAppViewModel(
                 val wanted = SOLO_QUESTIONS + SPARE_QUESTIONS
                 val questions =
                     loadOrEmpty {
-                        when (gameMode) {
-                            GameMode.EASY -> repository.getRandomizedQuestionsGt(wanted, 8.3f)
-                            GameMode.NORMAL -> repository.getRandomizedQuestionsGt(wanted, 7.5f)
-                            GameMode.RANDOM -> repository.getRandomizedQuestions(wanted)
-                            GameMode.SHIT -> repository.getRandomizedQuestionsLte(wanted, 6f)
-                        }
+                        repository.getSoloQuestions(gameMode, wanted)
                     }
                 if (questions.isEmpty()) {
                     appState.value = AppState.Menu
