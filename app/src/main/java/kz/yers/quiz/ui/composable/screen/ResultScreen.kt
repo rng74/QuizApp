@@ -45,7 +45,10 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kz.yers.quiz.QuizAppViewModel
 import kz.yers.quiz.R
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.AnswerMark
+import kz.yers.quiz.model.nearestFirst
+import kz.yers.quiz.ui.composable.cards.CardTile
 import kz.yers.quiz.ui.composable.manga.AnswerMarks
 import kz.yers.quiz.ui.composable.manga.ImpactText
 import kz.yers.quiz.ui.composable.manga.MangaButton
@@ -75,6 +78,7 @@ fun ResultScreen(
     modeBest: Int = 0,
     isModeRecord: Boolean = false,
     marks: List<AnswerMark> = emptyList(),
+    cards: List<AnimeCard> = emptyList(),
     onShared: (kind: String) -> Unit = {},
     onPlayAgain: () -> Unit = onRestart,
 ) {
@@ -87,6 +91,7 @@ fun ResultScreen(
     val frozenModeName = remember { modeDisplayName }
     val frozenMarks = remember { marks }
     val frozenBest = remember { modeBest }
+    val frozenCards = remember { cards }
     val frozenModeRecord = remember { isModeRecord }
     val tint = frozenTint
     var showShare by remember { mutableStateOf(false) }
@@ -171,6 +176,8 @@ fun ResultScreen(
                     AnswerMarks(marks = frozenMarks, cell = 20.dp)
                 }
             }
+
+            if (frozenCards.isNotEmpty()) RunCards(frozenCards)
 
             // Read live, not frozen: the streak and its bonus land a moment after the screen opens.
             val gains =
@@ -260,6 +267,33 @@ fun ResultScreen(
                 val success = launchInAppReview(localContext as Activity, reviewManager)
                 if (success) onReviewSuccess()
             }
+        }
+    }
+}
+
+/** What the run gave to the collection: it stays even after a lost game. */
+@Composable
+private fun RunCards(cards: List<AnimeCard>) {
+    // Just opened, then the nearest ones; those that were open before are no news.
+    val opened = cards.filter { it.correctCount == AnimeCard.GOAL }
+    val closed = cards.nearestFirst()
+    val shown = (opened + closed).take(4)
+    if (shown.isEmpty()) return
+    val fresh = closed.count { it.correctCount == 1 }
+    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text =
+                listOfNotNull(
+                    "Открыто карточек: ${opened.size}".takeIf { opened.isNotEmpty() },
+                    "новых: $fresh".takeIf { fresh > 0 },
+                ).joinToString(" · ").ifEmpty { "Карточки ближе к открытию" }.replaceFirstChar { it.uppercase() },
+            fontFamily = RussoOneFamily,
+            fontSize = 15.sp,
+            color = QuizColors.ink,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            shown.forEach { CardTile(it, Modifier.weight(1f), titleSize = 10.sp) }
+            repeat(4 - shown.size) { Spacer(Modifier.weight(1f)) }
         }
     }
 }

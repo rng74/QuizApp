@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
         requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
-    /** Honors a notification tap: jump to the inbox or the daily challenge.
+    /** Honors a notification tap: jump to the inbox, the daily challenge or the cards.
      *  Unknown / missing values are silently ignored — see [NotificationDestination.parse]. */
     private fun routeFromIntent(intent: Intent?) {
         // Reopened from Recents: the system replays the original intent, but nobody tapped anything.
@@ -130,6 +130,7 @@ class MainActivity : ComponentActivity() {
         when (parsed) {
             NotificationDestination.INBOX -> viewModel.openNotifications()
             NotificationDestination.DAILY -> viewModel.openDaily()
+            NotificationDestination.COLLECTION -> viewModel.openCollectionFromNotification()
         }
     }
 }

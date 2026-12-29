@@ -14,6 +14,9 @@ enum class NotificationDestination {
 
     /** Today's daily challenge screen. */
     DAILY,
+
+    /** The collection of anime cards. */
+    COLLECTION,
     ;
 
     /** Stable string for the Intent extra. Use [parse] to round-trip back. */

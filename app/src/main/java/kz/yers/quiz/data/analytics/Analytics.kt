@@ -12,7 +12,7 @@ import com.google.firebase.analytics.FirebaseAnalytics
  * Schema policy:
  *  - Event names: lower_snake_case, < 40 chars (Firebase limit).
  *  - Param names: lower_snake_case, < 40 chars; value types limited to
- *    String / Long / Double / Int / Bool (Bundle).
+ *    String / Long / Double / Int / Bool (Bundle). A Bool goes out as the text "1" or "0".
  *  - NO PII: never send player names, friend uids or anything a player typed.
  *  - Counts and categorical buckets, not free text. The one exception is [Params.ANIME]: a title
  *    from our own catalog, needed to see which anime players really recognise.
@@ -44,7 +44,8 @@ class Analytics(context: Context) {
                         is Long -> putLong(k, v)
                         is Float -> putDouble(k, v.toDouble())
                         is Double -> putDouble(k, v)
-                        is Boolean -> putLong(k, if (v) 1L else 0L)
+                        // As text: sent as a number, "correct" stayed "(not set)" in every report of 6.1.
+                        is Boolean -> putString(k, if (v) "1" else "0")
                         else -> putString(k, v.toString().take(100))
                     }
                 }
@@ -113,6 +114,8 @@ object Events {
     const val COINS_SPENT = "coins_spent"
     const val NEW_HIGH_SCORE = "new_high_score"
     const val STREAK_MILESTONE = "streak_milestone"
+    const val CARD_OPENED = "card_opened"
+    const val COLLECTION_OPENED = "collection_opened"
 
     // Leaderboard / social
     const val PLAYER_NAME_SET = "player_name_set"
@@ -167,7 +170,7 @@ object Params {
     const val COINS_DELTA = "coins_delta"
     const val COINS_SOURCE = "coins_source" // run | streak_bonus
     const val COINS_SINK = "coins_sink" // hint
-    const val SOURCE = "source" // menu | result | daily | duel | shop
+    const val SOURCE = "source" // menu | result | daily | duel | shop | profile | notification
 
     const val DUEL_ROLE = "duel_role" // HOST | GUEST
     const val DUEL_OUTCOME = "duel_outcome" // win | lose | tie | unresolved
@@ -175,12 +178,15 @@ object Params {
     const val RESULT = "result" // ok | offline | not_found | full | self | duplicate
     const val GRANTED = "granted" // bool
 
-    const val DESTINATION = "destination" // INBOX | DAILY
+    const val DESTINATION = "destination" // INBOX | DAILY | COLLECTION
     const val UNREAD_COUNT = "unread_count"
     const val PERMISSION_GRANTED = "permission_granted"
 
     const val STREAK_DAYS = "streak_days"
     const val STREAK_AT_RISK = "streak_at_risk"
+    const val REMINDER_KIND = "reminder_kind" // streak | card | daily
+    const val CARDS_OPEN = "cards_open"
+    const val CARDS_FOUND = "cards_found"
 
     const val KEY = "key" // settings key (poster | sound | reduce_motion | …)
     const val VALUE = "value" // bool

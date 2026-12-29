@@ -6,18 +6,25 @@ import androidx.core.content.edit
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kz.yers.quiz.HIGH_SCORE
+import kz.yers.quiz.data.local.dao.AnimeCardDao
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.AnimeInfo
 import kz.yers.quiz.model.GameMode
 import kz.yers.quiz.model.QuizQuestion
+import kz.yers.quiz.model.Rarity
+import kz.yers.quiz.model.nearestFirst
 
 class AnimeRepository(
     private val context: Context,
     private val gson: Gson,
     private val sharedPreferences: SharedPreferences,
+    private val cardDao: AnimeCardDao,
 ) {
     @Volatile private var picker: QuestionPicker? = null
     private val loadMutex = Mutex()
@@ -38,7 +45,35 @@ class AnimeRepository(
     suspend fun getSoloQuestions(
         mode: GameMode,
         count: Int,
-    ): List<QuizQuestion> = ensureLoaded().solo(mode, count, recent = synchronized(recentTitles) { recentTitles.toSet() })
+    ): List<QuizQuestion> =
+        ensureLoaded().solo(
+            mode = mode,
+            count = count,
+            recent = synchronized(recentTitles) { recentTitles.toSet() },
+            // Without the cards the run is still playable.
+            wanted = runCatching { cards() }.getOrDefault(emptyList()).nearestFirst().map { it.title },
+        )
+
+    fun observeCards(): Flow<List<AnimeCard>> =
+        cardDao.observeAll().map { rows ->
+            val picker = ensureLoaded()
+            rows.mapNotNull { picker.card(it.title, it.correctCount, it.updatedAt) }
+        }
+
+    suspend fun cards(): List<AnimeCard> {
+        val picker = ensureLoaded()
+        return cardDao.all().mapNotNull { picker.card(it.title, it.correctCount, it.updatedAt) }
+    }
+
+    /** The card of a title just recognised for the [correctCount]-th time. */
+    fun cardOf(
+        title: String,
+        correctCount: Int,
+    ): AnimeCard? = picker?.card(title, correctCount, System.currentTimeMillis())
+
+    suspend fun addGuess(title: String) = cardDao.addGuess(title)
+
+    suspend fun titlesByRarity(): Map<Rarity, Int> = ensureLoaded().titlesByRarity()
 
     /** [title] was just asked: the next solo runs leave it out for a while. */
     fun markAsked(title: String) {

@@ -23,4 +23,7 @@ enum class NotificationType {
 
     /** Scheduled: the daily streak will break if today is missed. */
     STREAK_AT_RISK,
+
+    /** Scheduled: an anime card needs only a little more to open. */
+    CARD_ALMOST_OPEN,
 }

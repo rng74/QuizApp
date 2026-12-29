@@ -29,11 +29,12 @@ val appModule =
         single { get<AppDatabase>().dailyAttemptDao() }
         single { get<AppDatabase>().notificationDao() }
         single { get<AppDatabase>().friendDao() }
+        single { get<AppDatabase>().animeCardDao() }
         single { Analytics(androidContext()) }
         single { NotificationRepository(androidContext(), get()) }
         single { FriendsRepository() }
         single { UserPrefs(androidContext()) }
-        single { AnimeRepository(androidContext(), get(), get()) }
+        single { AnimeRepository(androidContext(), get(), get(), get()) }
         single { LeaderboardRepository(analytics = get()) }
         single { DailyStatsRepository() }
         single { DuelRepository(analytics = get()) }

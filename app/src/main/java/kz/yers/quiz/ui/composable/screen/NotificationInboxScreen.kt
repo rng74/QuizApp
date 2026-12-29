@@ -181,12 +181,13 @@ private fun NotificationType?.icon(): ImageVector =
         NotificationType.DAILY_DONE,
         NotificationType.DAILY_REMINDER,
         -> MangaIcons.Daily
+        NotificationType.CARD_ALMOST_OPEN -> MangaIcons.Cards
         else -> MangaIcons.Bell
     }
 
 private fun NotificationType?.tint(): Color =
     when (this) {
-        NotificationType.NEW_RECORD -> QuizColors.tintGlow
+        NotificationType.NEW_RECORD, NotificationType.CARD_ALMOST_OPEN -> QuizColors.tintGlow
         NotificationType.STREAK_MILESTONE,
         NotificationType.STREAK_AT_RISK,
         -> QuizColors.streakFire

@@ -30,6 +30,8 @@ sealed class AppState(
 
     data object Friends : AppState("friends")
 
+    data object Collection : AppState("collection")
+
     data object Shop : AppState("shop")
 
     data object DuelSetup : AppState("duel_setup")

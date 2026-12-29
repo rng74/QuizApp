@@ -4,10 +4,12 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import kz.yers.quiz.data.local.dao.AnimeCardDao
 import kz.yers.quiz.data.local.dao.DailyAttemptDao
 import kz.yers.quiz.data.local.dao.FriendDao
 import kz.yers.quiz.data.local.dao.NotificationDao
 import kz.yers.quiz.data.local.dao.RunHistoryDao
+import kz.yers.quiz.data.local.entity.AnimeCardEntity
 import kz.yers.quiz.data.local.entity.DailyAttemptEntity
 import kz.yers.quiz.data.local.entity.FriendEntity
 import kz.yers.quiz.data.local.entity.NotificationEntity
@@ -19,8 +21,9 @@ import kz.yers.quiz.data.local.entity.RunHistoryEntity
         DailyAttemptEntity::class,
         NotificationEntity::class,
         FriendEntity::class,
+        AnimeCardEntity::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -31,6 +34,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun notificationDao(): NotificationDao
 
     abstract fun friendDao(): FriendDao
+
+    abstract fun animeCardDao(): AnimeCardDao
 
     companion object {
         // v4 is the baseline released schema. Any future schema bump MUST add a

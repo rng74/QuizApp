@@ -69,6 +69,8 @@ class NotificationRepository(
                 NotificationType.DAILY_DONE,
                 -> NotificationDestination.DAILY
 
+                NotificationType.CARD_ALMOST_OPEN -> NotificationDestination.COLLECTION
+
                 else -> NotificationDestination.INBOX
             }
         val tapIntent =

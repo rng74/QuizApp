@@ -28,17 +28,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kz.yers.quiz.R
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.DailyAttemptSummary
 import kz.yers.quiz.model.DailyLiveStats
 import kz.yers.quiz.model.GameMode
+import kz.yers.quiz.model.nearestFirst
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
 import kz.yers.quiz.ui.composable.manga.MangaIcons
@@ -49,6 +53,7 @@ import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
 import kz.yers.quiz.ui.theme.RussoOneFamily
 import kz.yers.quiz.utils.daysText
+import kz.yers.quiz.utils.plural
 import kz.yers.quiz.utils.timeToNextDaily
 
 /**
@@ -68,6 +73,8 @@ fun GameModeMenuScreen(
     onPlayDaily: () -> Unit = {},
     onOpenDaily: () -> Unit = {},
     onOpenDuel: () -> Unit = {},
+    cards: List<AnimeCard> = emptyList(),
+    onOpenCards: () -> Unit = {},
 ) {
     val mainMode = lastMode ?: GameMode.EASY
     Column(
@@ -90,6 +97,7 @@ fun GameModeMenuScreen(
             onPlay = { onGameModeSelected(mainMode) },
         )
         if (!dailyFirst) daily()
+        if (cards.isNotEmpty()) CardsRow(cards, onClick = onOpenCards)
         StreakRow(streakDays = streakDays, playedToday = playedToday, onClick = onOpenDaily)
         Text(
             text = "ДРУГИЕ РЕЖИМЫ",
@@ -231,10 +239,50 @@ private fun DailyCard(
     }
 }
 
+/** The goal that is closest, so there is a reason to start one more game. */
+@Composable
+private fun CardsRow(
+    cards: List<AnimeCard>,
+    onClick: () -> Unit,
+) {
+    val nearest = cards.nearestFirst().firstOrNull()
+    LinkRow(
+        icon = MangaIcons.Cards,
+        iconTint = QuizColors.hintPurple,
+        text =
+            if (nearest == null) {
+                "Открыто карточек: ${cards.count { it.isOpen }}"
+            } else {
+                "До карточки «${nearest.title}» ещё ${nearest.left} ${plural(nearest.left, "раз", "раза", "раз")}"
+            },
+        onClick = onClick,
+    )
+}
+
 @Composable
 private fun StreakRow(
     streakDays: Int,
     playedToday: Boolean,
+    onClick: () -> Unit,
+) {
+    LinkRow(
+        icon = MangaIcons.Flame,
+        iconTint = if (streakDays > 0) QuizColors.streakFire else QuizColors.inkMuted,
+        text =
+            when {
+                streakDays == 0 -> "Сыграй сегодня и начни серию"
+                playedToday -> "Серия: ${daysText(streakDays)}. Сегодня засчитано"
+                else -> "Серия: ${daysText(streakDays)}"
+            },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun LinkRow(
+    icon: ImageVector,
+    iconTint: Color,
+    text: String,
     onClick: () -> Unit,
 ) {
     MangaPanel(
@@ -249,18 +297,15 @@ private fun StreakRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = MangaIcons.Flame,
+                imageVector = icon,
                 contentDescription = null,
-                tint = if (streakDays > 0) QuizColors.streakFire else QuizColors.inkMuted,
+                tint = iconTint,
                 modifier = Modifier.size(24.dp),
             )
             Text(
-                text =
-                    when {
-                        streakDays == 0 -> "Сыграй сегодня и начни серию"
-                        playedToday -> "Серия: ${daysText(streakDays)}. Сегодня засчитано"
-                        else -> "Серия: ${daysText(streakDays)}"
-                    },
+                text = text,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
                 color = QuizColors.ink,

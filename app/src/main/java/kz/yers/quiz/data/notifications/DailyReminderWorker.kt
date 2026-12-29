@@ -12,9 +12,11 @@ import kz.yers.quiz.data.analytics.Events
 import kz.yers.quiz.data.analytics.Params
 import kz.yers.quiz.data.local.dao.DailyAttemptDao
 import kz.yers.quiz.data.prefs.UserPrefs
+import kz.yers.quiz.model.nearestFirst
 import kz.yers.quiz.repo.AnimeRepository
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -22,8 +24,8 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
- * Once-a-day check (no server): if today's daily challenge is still unplayed,
- * remind the player — and warn louder when an active streak is about to break.
+ * Once-a-day check (no server): if today's daily challenge is still unplayed, one notification.
+ * [pickReminder] chooses what it is about.
  */
 class DailyReminderWorker(
     appContext: Context,
@@ -33,6 +35,7 @@ class DailyReminderWorker(
     private val userPrefs: UserPrefs by inject()
     private val notifications: NotificationRepository by inject()
     private val analytics: Analytics by inject()
+    private val repository: AnimeRepository by inject()
 
     override suspend fun doWork(): Result {
         val today = LocalDate.now(ZoneId.systemDefault()).toEpochDay()
@@ -43,26 +46,31 @@ class DailyReminderWorker(
         val lastPlayed = userPrefs.lastPlayedEpochDay.first()
         val streakAtRisk = streak > 0 && lastPlayed == today - 1
 
+        val installedOn =
+            Instant.ofEpochMilli(applicationContext.packageManager.getPackageInfo(applicationContext.packageName, 0).firstInstallTime)
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .toEpochDay()
+        val reminder =
+            pickReminder(
+                today = today,
+                lastActiveDay = maxOf(lastPlayed, installedOn),
+                streakDays = streak,
+                streakAtRisk = streakAtRisk,
+                nearestCards = repository.cards().nearestFirst(),
+            ) ?: return Result.success()
         val shown =
-            if (streakAtRisk) {
-                notifications.notify(
-                    type = NotificationType.STREAK_AT_RISK,
-                    title = "Серия под угрозой! 🔥",
-                    body = "Сыграй дневной вызов сегодня, чтобы не потерять серию из $streak дней.",
-                    channel = NotificationChannels.REMINDERS,
-                )
-            } else {
-                notifications.notify(
-                    type = NotificationType.DAILY_REMINDER,
-                    title = "Дневной вызов ждёт 🎵",
-                    body = "Угадай сегодняшний трек и продолжи серию.",
-                    channel = NotificationChannels.REMINDERS,
-                )
-            }
+            notifications.notify(
+                type = reminder.type,
+                title = reminder.title,
+                body = reminder.body,
+                channel = NotificationChannels.REMINDERS,
+            )
         // Only what really reached the tray: most devices without the permission never see it.
         if (shown) {
             analytics.log(
                 Events.DAILY_REMINDER_SHOWN,
+                Params.REMINDER_KIND to reminder.kind,
                 Params.STREAK_AT_RISK to streakAtRisk,
                 Params.STREAK_DAYS to streak,
             )

@@ -15,6 +15,10 @@ enum class AchievementId(
     FirstWin("ПЕРВАЯ", AchievementVariant.Regular, "Сыграй первую игру"),
     Streak7("7 ДНЕЙ", AchievementVariant.Fire, "Играй 7 дней подряд"),
     Played10("10 ИГР", AchievementVariant.Silver, "Сыграй 10 раз"),
+    FirstCard("КАРТА", AchievementVariant.Regular, "Открой первую карточку аниме"),
+    Cards10("10 КАРТ", AchievementVariant.Purple, "Открой 10 карточек аниме"),
+    Cards50("50 КАРТ", AchievementVariant.Gold, "Открой 50 карточек аниме"),
+    Found100("100 АНИМЕ", AchievementVariant.Silver, "Узнай 100 разных аниме"),
 }
 
 data class UserStats(
@@ -23,6 +27,8 @@ data class UserStats(
     val currentStreakDays: Int,
     val finishedConnoisseur: Boolean,
     val anyLightningRun: Boolean,
+    val cardsOpen: Int = 0,
+    val cardsFound: Int = 0,
 )
 
 object Achievements {
@@ -40,6 +46,10 @@ object Achievements {
         if (stats.highScore >= 100) unlocked += AchievementId.TopRanked
         if (stats.finishedConnoisseur) unlocked += AchievementId.ConnoisseurFinish
         if (stats.anyLightningRun) unlocked += AchievementId.Lightning
+        if (stats.cardsOpen >= 1) unlocked += AchievementId.FirstCard
+        if (stats.cardsOpen >= 10) unlocked += AchievementId.Cards10
+        if (stats.cardsOpen >= 50) unlocked += AchievementId.Cards50
+        if (stats.cardsFound >= 100) unlocked += AchievementId.Found100
         return unlocked
     }
 }

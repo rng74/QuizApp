@@ -49,11 +49,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Date
+import java.util.Locale
 import kz.yers.quiz.model.AchievementId
 import kz.yers.quiz.model.AchievementVariant
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.GameMode
 import kz.yers.quiz.model.ProfileState
 import kz.yers.quiz.model.RecentGame
+import kz.yers.quiz.model.nearestFirst
+import kz.yers.quiz.ui.composable.cards.CardTile
 import kz.yers.quiz.ui.composable.manga.MangaButton
 import kz.yers.quiz.ui.composable.manga.MangaButtonVariant
 import kz.yers.quiz.ui.composable.manga.MangaDialog
@@ -66,12 +75,6 @@ import kz.yers.quiz.ui.theme.QuizShadows
 import kz.yers.quiz.ui.theme.QuizStrokes
 import kz.yers.quiz.ui.theme.RussoOneFamily
 import kz.yers.quiz.utils.daysText
-import java.text.SimpleDateFormat
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Date
-import java.util.Locale
 
 private val BadgeGlyphStyle =
     TextStyle(
@@ -89,6 +92,8 @@ fun ProfileScreen(
     onOpenFriends: () -> Unit,
     onPlay: () -> Unit = {},
     onEditName: () -> Unit = {},
+    cards: List<AnimeCard> = emptyList(),
+    onOpenCards: () -> Unit = {},
 ) {
     var openBadge by remember { mutableStateOf<AchievementId?>(null) }
     openBadge?.let { BadgeDialog(it, state, onDismiss = { openBadge = null }) }
@@ -119,6 +124,10 @@ fun ProfileScreen(
         }
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                SectionTitle("Карточки аниме · открыто ${cards.count { it.isOpen }}")
+                Spacer(Modifier.height(10.dp))
+                CardsPreview(cards, onOpenCards)
+                Spacer(Modifier.height(20.dp))
                 SectionTitle("Достижения · ${state.unlockedBadges.size} / ${AchievementId.entries.size}")
                 Spacer(Modifier.height(10.dp))
                 BadgeGrid(unlocked = state.unlockedBadges, onOpen = { openBadge = it })
@@ -389,6 +398,37 @@ private fun SectionTitle(text: String) {
         letterSpacing = 1.5.sp,
         color = QuizColors.ink,
     )
+}
+
+/** The three cards closest to opening; once all are open, the latest ones. */
+@Composable
+private fun CardsPreview(
+    cards: List<AnimeCard>,
+    onOpen: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (cards.isEmpty()) {
+            Text(
+                text = "Угадывай аниме и собирай их карточки. Узнал ${AnimeCard.GOAL} раза, и постер открыт.",
+                fontSize = 14.sp,
+                lineHeight = 19.sp,
+                color = QuizColors.inkMuted,
+            )
+        } else {
+            val shown = (cards.nearestFirst() + cards.filter { it.isOpen }.sortedByDescending { it.updatedAt }).take(3)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                shown.forEach { CardTile(it, Modifier.weight(1f), onClick = onOpen) }
+                repeat(3 - shown.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        MangaButton(
+            label = if (cards.isEmpty()) "Что это такое" else "Все карточки · ${cards.size}",
+            variant = MangaButtonVariant.Ghost,
+            onClick = onOpen,
+            modifier = Modifier.fillMaxWidth(),
+            minHeight = 48.dp,
+        )
+    }
 }
 
 @Composable

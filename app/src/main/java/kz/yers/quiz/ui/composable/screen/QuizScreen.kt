@@ -79,6 +79,7 @@ import kotlinx.coroutines.delay
 import kz.yers.quiz.BASE_URL
 import kz.yers.quiz.QuizAppViewModel
 import kz.yers.quiz.R
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.HintInventory
 import kz.yers.quiz.model.HintType
 import kz.yers.quiz.model.LocalA11y
@@ -127,6 +128,7 @@ fun QuizScreen(
     questionNumber: Int,
     correctInRow: Int = 0,
     lastPoints: Int = 0,
+    answeredCard: AnimeCard? = null,
     isPosterEnabled: Boolean,
     totalQuestions: Int = 30,
     modeTint: Color? = null,
@@ -281,23 +283,38 @@ fun QuizScreen(
                     points()
                 }
             }
+            val hints: @Composable (Modifier) -> Unit = { hintsModifier ->
+                HintBar(
+                    fiftyFiftyCount = hintInventory.fiftyFifty,
+                    revealCount = hintInventory.revealLetter,
+                    skipCount = hintInventory.skip,
+                    fiftyFiftyDisabled = questionHintState.fiftyFiftyUsed || !trackReady || !hintsArmed,
+                    revealDisabled = questionHintState.revealUsed || !trackReady || !hintsArmed,
+                    skipDisabled = !hintsArmed,
+                    onUseHint = onUseHint,
+                    onRequestAd = onRequestAd,
+                    modifier = hintsModifier,
+                )
+            }
+            val letter = questionHintState.revealedFirstLetter?.let { stringResource(R.string.hint_revealed_letter, it) }
             QuizBody(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                poster = { posterModifier ->
+                poster = { posterModifier, hintsOnPoster ->
                     PosterPanel(
                         question = question,
                         userAnswer = userAnswer,
                         lastPoints = lastPoints,
+                        card = answeredCard,
                         isPosterEnabled = isPosterEnabled,
                         loading = !trackReady && !trackProblem,
-                        caption =
-                            questionHintState.revealedFirstLetter?.let { stringResource(R.string.hint_revealed_letter, it) }
-                                ?: "Из какого аниме этот трек?".takeUnless { hintsAvailable },
+                        caption = if (hintsAvailable) letter.takeUnless { hintsOnPoster } else QUESTION,
+                        hints = hints.takeIf { hintsOnPoster && hintsAvailable },
+                        firstLetter = questionHintState.revealedFirstLetter.takeIf { hintsOnPoster },
                         modifier = posterModifier,
                     )
                 },
-                action = {
-                    // The hints and "Дальше" share one slot, so the answers never move.
+                action = { hintsOnPoster ->
+                    // Kept for "Дальше" from the start, so the answers never move.
                     Box(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                         contentAlignment = Alignment.Center,
@@ -310,17 +327,10 @@ fun QuizScreen(
                                     onClick = onNextQuestion,
                                 )
                             }
+                        } else if (hintsAvailable && hintsOnPoster) {
+                            Text(text = QUESTION, fontFamily = RussoOneFamily, fontSize = 18.sp, color = QuizColors.ink)
                         } else if (hintsAvailable) {
-                            HintBar(
-                                fiftyFiftyCount = hintInventory.fiftyFifty,
-                                revealCount = hintInventory.revealLetter,
-                                skipCount = hintInventory.skip,
-                                fiftyFiftyDisabled = questionHintState.fiftyFiftyUsed || !trackReady || !hintsArmed,
-                                revealDisabled = questionHintState.revealUsed || !trackReady || !hintsArmed,
-                                skipDisabled = !hintsArmed,
-                                onUseHint = onUseHint,
-                                onRequestAd = onRequestAd,
-                            )
+                            hints(Modifier)
                         }
                     }
                 },
@@ -484,15 +494,26 @@ fun QuizScreen(
     }
 }
 
+private const val QUESTION = "Из какого аниме этот трек?"
+
 /** Right answers in a row that count as a hot streak. */
 private const val HOT_STREAK = 3
 private const val BIG_FEEDBACK_MS = 800L
 private const val DOUBLE_TAP_MS = 500L
 private val MIN_POSTER_HEIGHT = 48.dp
+
+/** The hint buttons lie on the poster and must fit in it. */
+private val MIN_POSTER_WITH_HINTS = 76.dp
 private val ANSWERS_GAP = 6.dp
+
+/** The strip at the bottom of the poster taken by the hint buttons. */
+private val HINTS_HEIGHT = 64.dp
 
 /** On a poster lower than this the title gets one line, or it would run into the verdict. */
 private val LOW_POSTER_HEIGHT = 130.dp
+
+/** From this height there is room for a big first letter above the hint buttons. */
+private val LETTER_POSTER_HEIGHT = 170.dp
 
 /** Lower still (split screen) there is room for the title only; the answers show the verdict. */
 private val TINY_POSTER_HEIGHT = 76.dp
@@ -500,19 +521,23 @@ private val TINY_POSTER_HEIGHT = 76.dp
 /** Below this the rows get tighter, so that the poster and all four answers still fit. */
 private val COMPACT_BODY_HEIGHT = 440.dp
 
+/** On its side the poster is lower, but it has a column of its own. */
+private val WIDE_HINTS_BODY_HEIGHT = 200.dp
+
 /** Lower still the answers have to scroll: no height is spent on setting the slot apart. */
 private val TINY_BODY_HEIGHT = 360.dp
 
 /**
- * Poster on top, then the answers, then the hints / "Дальше" slot at the very bottom, set apart
- * from the answers. The poster takes whatever height is left. The slot is never scrolled away: when
+ * Poster on top, then the answers, then the "Дальше" slot at the very bottom, set apart from the
+ * answers. The hints lie on the poster, next to where the player looks; when it is too low for
+ * them (`hintsOnPoster` is false), they go to the slot. The poster takes whatever height is left. The slot is never scrolled away: when
  * even the smallest poster doesn't fit (split screen, huge fonts), only the answers scroll. On a
  * wide screen the poster and the slot stand on the left, the answers on the right.
  */
 @Composable
 private fun QuizBody(
-    poster: @Composable (Modifier) -> Unit,
-    action: @Composable () -> Unit,
+    poster: @Composable (Modifier, hintsOnPoster: Boolean) -> Unit,
+    action: @Composable (hintsOnPoster: Boolean) -> Unit,
     answers: @Composable (compact: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -524,20 +549,22 @@ private fun QuizBody(
                 compact -> 8.dp
                 else -> 14.dp
             }
-        if (maxWidth > maxHeight) {
+        val wide = maxWidth > maxHeight
+        val hintsOnPoster = maxHeight >= if (wide) WIDE_HINTS_BODY_HEIGHT else COMPACT_BODY_HEIGHT
+        if (wide) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    poster(Modifier.weight(1f).fillMaxWidth())
-                    Box(Modifier.padding(top = slotGap)) { action() }
+                    poster(Modifier.weight(1f).fillMaxWidth(), hintsOnPoster)
+                    Box(Modifier.padding(top = slotGap)) { action(hintsOnPoster) }
                 }
                 Box(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) { answers(compact) }
             }
         } else {
             Layout(
                 content = {
-                    poster(Modifier)
+                    poster(Modifier, hintsOnPoster)
                     Box(modifier = Modifier.padding(top = ANSWERS_GAP).verticalScroll(rememberScrollState())) { answers(compact) }
-                    Box(Modifier.padding(top = slotGap)) { action() }
+                    Box(Modifier.padding(top = slotGap)) { action(hintsOnPoster) }
                 },
             ) { (posterItem, answersItem, actionItem), constraints ->
                 val width = constraints.maxWidth
@@ -546,7 +573,7 @@ private fun QuizBody(
                 val free = (height - slot.height).coerceAtLeast(0)
                 val posterHeight =
                     (free - answersItem.maxIntrinsicHeight(width))
-                        .coerceAtLeast(MIN_POSTER_HEIGHT.roundToPx())
+                        .coerceAtLeast((if (hintsOnPoster) MIN_POSTER_WITH_HINTS else MIN_POSTER_HEIGHT).roundToPx())
                         .coerceAtMost(free)
                 val top = posterItem.measure(Constraints.fixed(width, posterHeight))
                 val middle = answersItem.measure(Constraints(width, width, 0, free - posterHeight))
@@ -596,6 +623,9 @@ private fun PosterPanel(
     isPosterEnabled: Boolean,
     loading: Boolean,
     caption: String?,
+    hints: (@Composable (Modifier) -> Unit)?,
+    firstLetter: String?,
+    card: AnimeCard?,
     modifier: Modifier = Modifier,
 ) {
     val answered = userAnswer != null
@@ -637,12 +667,25 @@ private fun PosterPanel(
                 )
                 TrackReveal(
                     title = question.correctAnswer.titleRu,
-                    track = "${question.correctAnswer.albumName} · ${question.correctAnswer.songName}".takeUnless { tinyPoster },
+                    // A low poster has room for one of the two: news about the card matter more.
+                    track =
+                        "${question.correctAnswer.albumName} · ${question.correctAnswer.songName}"
+                            .takeUnless { tinyPoster || (lowPoster && card != null) },
+                    card = card.takeUnless { tinyPoster },
                     titleLines = if (lowPoster) 1 else 2,
                     modifier = Modifier.align(Alignment.BottomStart),
                 )
             }
             if (loading) TrackLoading(modifier = Modifier.align(Alignment.Center))
+            if (hints != null && !answered) hints(Modifier.align(Alignment.BottomCenter).padding(start = 8.dp, end = 6.dp, bottom = 6.dp))
+            if (firstLetter != null && !answered) {
+                FirstLetter(
+                    letter = firstLetter,
+                    big = maxHeight >= LETTER_POSTER_HEIGHT,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(bottom = HINTS_HEIGHT),
+                    areaHeight = maxHeight - HINTS_HEIGHT,
+                )
+            }
             if (caption != null && !answered) {
                 Text(
                     text = caption,
@@ -796,10 +839,12 @@ private fun LivesIndicator(
 private fun TrackReveal(
     title: String,
     track: String?,
+    card: AnimeCard?,
     titleLines: Int,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth().padding(12.dp)) {
+        if (card != null && card.correctCount <= AnimeCard.GOAL) CardNews(card, Modifier.padding(bottom = 6.dp))
         Text(
             text = title,
             color = Color.White,
@@ -816,6 +861,79 @@ private fun TrackReveal(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/** "Карточка 2 из 3": the right answer has just moved this anime's card forward. */
+@Composable
+private fun CardNews(
+    card: AnimeCard,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(QuizRadii.pill)
+    Row(
+        modifier =
+            modifier
+                .clip(shape)
+                .background(if (card.isOpen) QuizColors.gold else Color.White)
+                .border(QuizStrokes.regular, QuizColors.ink, shape)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(MangaIcons.Cards, contentDescription = null, tint = QuizColors.ink, modifier = Modifier.size(18.dp))
+        Text(
+            text =
+                when {
+                    card.isOpen -> "Карточка открыта!"
+                    card.correctCount == 1 -> "Новая карточка"
+                    else -> "Карточка ${card.correctCount} из ${AnimeCard.GOAL}"
+                },
+            fontFamily = RussoOneFamily,
+            fontSize = 14.sp,
+            color = QuizColors.ink,
+            maxLines = 1,
+        )
+    }
+}
+
+/** What the "Буква" hint gave. Big and on the poster: under the answers nobody would notice it. */
+@Composable
+private fun FirstLetter(
+    letter: String,
+    big: Boolean,
+    areaHeight: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = LocalA11y.current.reduceMotion
+    val pop = remember(letter) { Animatable(if (reduceMotion) 1f else 0.3f) }
+    LaunchedEffect(letter) {
+        pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
+    }
+    val shape = RoundedCornerShape(QuizRadii.button)
+    Box(modifier = modifier.height(areaHeight), contentAlignment = Alignment.Center) {
+        Column(
+            modifier =
+                Modifier
+                    .scale(pop.value)
+                    .clip(shape)
+                    .background(Color.White)
+                    .border(QuizStrokes.hero, QuizColors.hintPurple, shape)
+                    .padding(horizontal = if (big) 22.dp else 12.dp, vertical = if (big) 8.dp else 4.dp)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = if (big) "Начинается с" else "Начинается с «$letter»",
+                fontFamily = RussoOneFamily,
+                fontSize = 14.sp,
+                color = QuizColors.ink,
+                maxLines = 1,
+            )
+            if (big) {
+                Text(text = letter, fontFamily = RussoOneFamily, fontSize = 60.sp, lineHeight = 64.sp, color = QuizColors.hintPurple)
+            }
         }
     }
 }

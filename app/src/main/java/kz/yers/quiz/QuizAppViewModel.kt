@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -43,6 +44,7 @@ import kz.yers.quiz.data.remote.LeaderboardRepository
 import kz.yers.quiz.model.A11yState
 import kz.yers.quiz.model.Achievements
 import kz.yers.quiz.model.AddFriendResult
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.AnswerMark
 import kz.yers.quiz.model.AppState
 import kz.yers.quiz.model.DEFAULT_PLAYER_NAME
@@ -59,12 +61,14 @@ import kz.yers.quiz.model.LeaderboardUiState
 import kz.yers.quiz.model.ProfileState
 import kz.yers.quiz.model.QuestionHintState
 import kz.yers.quiz.model.QuizQuestion
+import kz.yers.quiz.model.Rarity
 import kz.yers.quiz.model.RecentGame
 import kz.yers.quiz.model.UserStats
 import kz.yers.quiz.model.cleanPlayerName
 import kz.yers.quiz.model.liveStreak
 import kz.yers.quiz.model.nextStreak
 import kz.yers.quiz.repo.AnimeRepository
+import kz.yers.quiz.utils.plural
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -184,6 +188,14 @@ class QuizAppViewModel(
     val lastPoints = mutableIntStateOf(0)
     val correctInRow = mutableIntStateOf(0)
 
+    /** Every anime recognised so far, and how many titles of each rarity there are to find. */
+    val cards = mutableStateOf<List<AnimeCard>>(emptyList())
+    val titlesByRarity = mutableStateOf<Map<Rarity, Int>>(emptyMap())
+
+    /** The card the last right answer moved forward, and all of them for the result screen. */
+    val answeredCard = mutableStateOf<AnimeCard?>(null)
+    val runCards = mutableStateOf<List<AnimeCard>>(emptyList())
+
     /** The last solo mode played: what "Играть" on the home screen starts. */
     val lastMode = mutableStateOf<GameMode?>(null)
 
@@ -225,6 +237,10 @@ class QuizAppViewModel(
         // "Играть" doesn't sit on "Загрузка…" for the whole 4.7 MB parse.
         // A failure here is retried by the quiz start's own load.
         viewModelScope.launch { runCatching { repository.preload() } }
+        viewModelScope.launch {
+            repository.observeCards().catch { analytics.log(Events.ERROR, Params.ERROR_KIND to "cards") }.collect { cards.value = it }
+        }
+        viewModelScope.launch { runCatching { titlesByRarity.value = repository.titlesByRarity() } }
         // Warm the Daily/Profile tabs so their first open already shows real data.
         prefetchDailyQuestions(LocalDate.now(ZoneId.systemDefault()).toEpochDay())
         viewModelScope.launch { refreshProfileState() }
@@ -452,9 +468,34 @@ class QuizAppViewModel(
 
     fun openShop() = openPushed(AppState.Shop)
 
+    fun openCollection() {
+        logCollectionOpened(if (appState.value == AppState.Profile) "profile" else "menu")
+        openPushed(AppState.Collection)
+    }
+
+    fun openCollectionFromNotification() {
+        leaveRun()
+        openedFrom = AppState.Menu
+        appState.value = AppState.Collection
+        logCollectionOpened("notification")
+    }
+
+    private fun logCollectionOpened(source: String) {
+        viewModelScope.launch {
+            // Not [cards]: it is still empty when a notification starts the app.
+            val found = runCatching { repository.cards() }.getOrDefault(emptyList())
+            analytics.log(
+                Events.COLLECTION_OPENED,
+                Params.SOURCE to source,
+                Params.CARDS_FOUND to found.size,
+                Params.CARDS_OPEN to found.count { it.isOpen },
+            )
+        }
+    }
+
     private fun openPushed(screen: AppState) {
         // The bar is still tappable while it slides away: the second tap of a double tap.
-        if (isRunActive || appState.value == AppState.Settings || appState.value == AppState.Shop) return
+        if (isRunActive || appState.value in PUSHED) return
         if (duelState.value.phase == DuelPhase.Connecting) {
             duelConnectJob?.cancel()
             duelState.value = duelState.value.copy(phase = DuelPhase.Idle)
@@ -466,7 +507,7 @@ class QuizAppViewModel(
     /** The arrow in the top bar. Like above, a second tap lands when the screen is already gone. */
     fun onBarBack() {
         when (appState.value) {
-            AppState.Settings, AppState.Shop, AppState.Friends, AppState.Notifications -> closePushed()
+            AppState.Settings, AppState.Shop, AppState.Friends, AppState.Notifications, AppState.Collection -> closePushed()
             else -> Unit
         }
     }
@@ -479,7 +520,7 @@ class QuizAppViewModel(
         cancelRewardedAd(unavailable = false)
         when {
             appState.value == AppState.Friends -> openProfile()
-            appState.value != AppState.Settings && appState.value != AppState.Shop -> backToMenu()
+            appState.value !in PUSHED -> backToMenu()
             openedFrom == AppState.Daily -> openDaily()
             openedFrom == AppState.Profile -> openProfile()
             openedFrom == AppState.Leaderboard || openedFrom == AppState.DuelSetup -> appState.value = openedFrom
@@ -897,6 +938,7 @@ class QuizAppViewModel(
 
     private fun showQuestion(index: Int) {
         userAnswer.value = null
+        answeredCard.value = null
         questionHintState.value = QuestionHintState()
         timeRemaining.longValue = maxTimePerQuestion
         trackReady.value = false
@@ -994,6 +1036,8 @@ class QuizAppViewModel(
         val accuracy =
             if (totalAnswered == 0) 0 else (totalCorrect * 100 / totalAnswered).coerceIn(0, 100)
 
+        val found = runCatching { repository.cards() }.getOrDefault(emptyList())
+
         val xp = totalScore
         val level = (xp / XP_PER_LEVEL).coerceAtLeast(0) + 1
         val xpForNext = XP_PER_LEVEL
@@ -1007,6 +1051,8 @@ class QuizAppViewModel(
                     currentStreakDays = streak,
                     finishedConnoisseur = finishedShit,
                     anyLightningRun = anyLightning,
+                    cardsOpen = found.count { it.isOpen },
+                    cardsFound = found.size,
                 ),
             )
 
@@ -1276,6 +1322,7 @@ class QuizAppViewModel(
             val multiplier = if (isDailyRun) 2 else 1
             lastPoints.intValue = basePoints * multiplier
             score.intValue += lastPoints.intValue
+            addCardProgress(state.currentQuestion.correctAnswer.titleRu)
         } else if (livesEnabled) {
             lives.intValue = (lives.intValue - 1).coerceAtLeast(0)
         }
@@ -1289,6 +1336,27 @@ class QuizAppViewModel(
             Params.CORRECT to isCorrect,
             Params.TIME_REMAINING_MS to timeRemainingMs,
         )
+    }
+
+    /** Kept right away, not at the end of the run: a card is never lost with a game. */
+    private fun addCardProgress(title: String) {
+        val known = cards.value.firstOrNull { it.title == title }?.correctCount ?: 0
+        val card = repository.cardOf(title, known + 1) ?: return
+        answeredCard.value = card
+        runCards.value = runCards.value.filter { it.title != title } + card
+        viewModelScope.launch {
+            // A full disk must cost a card's progress, not the game.
+            runCatching { withContext(Dispatchers.IO) { repository.addGuess(title) } }
+                .onFailure { analytics.log(Events.ERROR, Params.ERROR_KIND to "card_save") }
+        }
+        if (card.correctCount == AnimeCard.GOAL) {
+            analytics.log(
+                Events.CARD_OPENED,
+                Params.ANIME to title,
+                Params.MODE to mode(),
+                Params.CARDS_OPEN to cards.value.count { it.isOpen } + 1,
+            )
+        }
     }
 
     private fun mode(): String =
@@ -1526,7 +1594,7 @@ class QuizAppViewModel(
             notifications.notify(
                 type = NotificationType.NEW_RECORD,
                 title = "Новый рекорд! 🏆",
-                body = "Ты набрал $finalScore очков — это твой лучший результат.",
+                body = "$finalScore ${plural(finalScore, "очко", "очка", "очков")}. Это твой лучший результат.",
             )
         }
         if (streakBonusEarned) {
@@ -1572,7 +1640,7 @@ class QuizAppViewModel(
             when {
                 isDuelRun -> "Раунд закончится: сопернику уйдёт твой текущий счёт."
                 quitCountsAsAttempt -> "Дневной вызов даётся один раз в день: засчитаем текущий счёт."
-                else -> "Прогресс не сохранится."
+                else -> "Счёт не сохранится. Карточки останутся."
             }
 
     /** Nothing is lost by leaving now, so leaving a run that can't play needs no second question. */
@@ -1638,6 +1706,8 @@ class QuizAppViewModel(
         correctInRow.intValue = 0
         exitAsked.value = false
         runMarks.clear()
+        answeredCard.value = null
+        runCards.value = emptyList()
     }
 
     private fun finishDuelTurn(finalScore: Int) {
@@ -1666,6 +1736,9 @@ class QuizAppViewModel(
         const val TIMED_OUT = ""
         private const val XP_PER_LEVEL = 1000
         const val MAX_LIVES = 3
+
+        /** Screens opened over a tab; "back" returns to the tab they were opened from. */
+        private val PUSHED = setOf(AppState.Settings, AppState.Shop, AppState.Collection)
         private const val SOLO_QUESTIONS = 30
         private const val SPARE_QUESTIONS = 5
 

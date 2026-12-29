@@ -27,9 +27,11 @@ import kz.yers.quiz.data.analytics.Analytics
 import kz.yers.quiz.data.analytics.Events
 import kz.yers.quiz.data.analytics.Params
 import kz.yers.quiz.model.AppState
+import kz.yers.quiz.model.GameMode
 import kz.yers.quiz.ui.composable.PlayerNameDialog
 import kz.yers.quiz.ui.composable.hints.findActivity
 import kz.yers.quiz.ui.composable.scaffold.MainScaffold
+import kz.yers.quiz.ui.composable.screen.CollectionScreen
 import kz.yers.quiz.ui.composable.screen.DailyChallengeScreen
 import kz.yers.quiz.ui.composable.screen.DuelHandoffScreen
 import kz.yers.quiz.ui.composable.screen.DuelResultScreen
@@ -118,6 +120,7 @@ fun AppNavHost(
                         AppState.Settings -> Routes.SETTINGS
                         AppState.Notifications -> Routes.NOTIFICATIONS
                         AppState.Friends -> Routes.FRIENDS
+                        AppState.Collection -> Routes.COLLECTION
                         AppState.Shop -> Routes.SHOP
                         AppState.DuelSetup -> Routes.DUEL_SETUP
                         AppState.DuelHandoff -> Routes.DUEL_HANDOFF
@@ -178,6 +181,8 @@ fun AppNavHost(
                     onPlayDaily = viewModel::startDailyRun,
                     onOpenDaily = viewModel::openDaily,
                     onOpenDuel = viewModel::openDuelSetup,
+                    cards = viewModel.cards.value,
+                    onOpenCards = viewModel::openCollection,
                 )
             }
             composable(Routes.LEADERBOARD) {
@@ -211,6 +216,7 @@ fun AppNavHost(
                     questionNumber = state.currentQuestionIndex + 1,
                     correctInRow = viewModel.correctInRow.intValue,
                     lastPoints = viewModel.lastPoints.intValue,
+                    answeredCard = viewModel.answeredCard.value,
                     totalQuestions = totalQuestions,
                     modeTint = viewModel.activeMode.value?.tint,
                     isPosterEnabled = isPosterEnabled,
@@ -260,6 +266,7 @@ fun AppNavHost(
                     isDaily = viewModel.resultWasDaily.value,
                     coinsEarned = viewModel.lastRunCoins.intValue,
                     marks = viewModel.lastRunMarks.value,
+                    cards = viewModel.runCards.value,
                     onShared = { kind ->
                         analytics.log(
                             Events.SHARE_RESULT,
@@ -300,6 +307,8 @@ fun AppNavHost(
                     state = state,
                     onPlay = viewModel::backToMenu,
                     onOpenFriends = viewModel::openFriends,
+                    cards = viewModel.cards.value,
+                    onOpenCards = viewModel::openCollection,
                     onEditName = { editName = true },
                 )
                 if (editName) {
@@ -312,6 +321,13 @@ fun AppNavHost(
                         onDismiss = { editName = false },
                     )
                 }
+            }
+            composable(Routes.COLLECTION) {
+                CollectionScreen(
+                    cards = viewModel.cards.value,
+                    titlesByRarity = viewModel.titlesByRarity.value,
+                    onPlay = { viewModel.startQuiz(viewModel.lastMode.value ?: GameMode.EASY) },
+                )
             }
             composable(Routes.FRIENDS) {
                 FriendsScreen(

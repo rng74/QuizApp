@@ -1,8 +1,10 @@
 package kz.yers.quiz.repo
 
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.AnimeInfo
 import kz.yers.quiz.model.GameMode
 import kz.yers.quiz.model.QuizQuestion
+import kz.yers.quiz.model.Rarity
 import kotlin.random.Random
 
 /**
@@ -33,12 +35,16 @@ internal class QuestionPicker(
      * [count] questions for a solo [mode], no title twice. In the two easier modes the pool widens
      * with every question, so a run opens with hits and gets harder. Titles in [recent] come up
      * only when nothing else is left.
+     *
+     * Every third question goes to the next title of [wanted], the cards the player is close to
+     * opening. Left to chance, the same anime comes back about once in ten games.
      */
     fun solo(
         mode: GameMode,
         count: Int,
         recent: Set<String> = emptySet(),
         random: Random = Random.Default,
+        wanted: List<String> = emptyList(),
     ): List<QuizQuestion> {
         val pool =
             when (mode) {
@@ -49,12 +55,18 @@ internal class QuestionPicker(
             }
         val ramps = mode == GameMode.EASY || mode == GameMode.NORMAL
         val used = HashSet<String>()
+        // An easy run may bring back a title from the daily; a hard one must not get easier.
+        val wantedFrom = (if (ramps) openings.take(NORMAL_TITLES) else pool).associateBy { it.first().titleRu }
+        val queue = ArrayDeque(wanted.mapNotNull { wantedFrom[it] })
         return (0 until minOf(count, pool.size)).map { i ->
             val progress = if (ramps) (i.toFloat() / RAMP_QUESTIONS).coerceAtMost(1f) else 1f
             val share = RAMP_START + (1f - RAMP_START) * progress
             val open = pool.take((pool.size * share).toInt().coerceAtLeast(i + 1))
             val unused = open.filter { it.first().titleRu !in used }
-            val title = unused.filter { it.first().titleRu !in recent }.ifEmpty { unused }.random(random)
+            while (queue.isNotEmpty() && queue.first().first().titleRu in used) queue.removeFirst()
+            val title =
+                queue.takeIf { i % WANTED_EVERY == 1 }?.removeFirstOrNull()
+                    ?: unused.filter { it.first().titleRu !in recent }.ifEmpty { unused }.random(random)
             used += title.first().titleRu
             question(title.random(random), random)
         }
@@ -108,6 +120,26 @@ internal class QuestionPicker(
         return QuizQuestion(correctAnswer = correct, options = (wrong + correct.titleRu).shuffled(random))
     }
 
+    /** The card of [title], or null if the catalog no longer has it. */
+    fun card(
+        title: String,
+        correctCount: Int,
+        updatedAt: Long,
+    ): AnimeCard? {
+        val rank = rankOf[title] ?: return null
+        val anime = byTitle[rank].first()
+        return AnimeCard(
+            title = title,
+            titleOrig = anime.titleOrig,
+            posterLink = anime.posterLink,
+            rarity = Rarity.ofRank(rank),
+            correctCount = correctCount,
+            updatedAt = updatedAt,
+        )
+    }
+
+    fun titlesByRarity(): Map<Rarity, Int> = byTitle.indices.groupingBy { Rarity.ofRank(it) }.eachCount()
+
     private fun List<AnimeInfo>.known(): Int = maxOf { it.popularity }
 
     /** "Naruto" and "Naruto Shippuuden": nobody should have to tell those apart by ear. */
@@ -124,6 +156,7 @@ internal class QuestionPicker(
         const val DAILY_TITLES = 500
         const val RARE_FROM_RANK = 1200
 
+        private const val WANTED_EVERY = 3
         private const val WRONG_OPTIONS = 3
         private const val NEIGHBOURS = 75
 

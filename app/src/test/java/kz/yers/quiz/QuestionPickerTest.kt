@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import kz.yers.quiz.model.AnimeInfo
 import kz.yers.quiz.model.GameMode
+import kz.yers.quiz.model.Rarity
 import kz.yers.quiz.repo.DAILY_TRACKS
 import kz.yers.quiz.repo.QuestionPicker
 import org.junit.Assert.assertEquals
@@ -116,6 +117,27 @@ class QuestionPickerTest {
         assertTrue(second.none { it in first })
         // A pool that is all recent still gives a full run.
         assertEquals(35, solo(GameMode.EASY, 1, recent = rank.keys).size)
+    }
+
+    @Test
+    fun everyThirdQuestionBringsBackAWantedTitle() {
+        val normal = rank.keys.toList().subList(200, 300).filter { title -> catalog.any { it.titleRu == title && it.albumName.endsWith("OP") } }
+        val wanted = listOf("Наруто", "Блич") + normal.take(2) + "нет в каталоге"
+        for (seed in 0 until 20) {
+            val run = picker.solo(GameMode.EASY, 35, recent = wanted.toSet(), Random(seed), wanted).map { it.correctAnswer.titleRu }
+            assertEquals(35, run.toSet().size)
+            assertEquals(wanted.take(4), listOf(run[1], run[4], run[7], run[10]))
+        }
+        // The hard mode takes only what belongs to it.
+        val hard = picker.solo(GameMode.SHIT, 35, wanted = wanted, random = Random(1)).map { it.correctAnswer.titleRu }
+        assertTrue(hard.none { it in wanted })
+    }
+
+    @Test
+    fun cardsKnowTheirRarity() {
+        assertEquals(Rarity.COMMON, picker.card("Наруто", 1, 0L)?.rarity)
+        assertEquals(null, picker.card("нет в каталоге", 1, 0L))
+        assertEquals(rank.size, picker.titlesByRarity().values.sum())
     }
 
     @Test

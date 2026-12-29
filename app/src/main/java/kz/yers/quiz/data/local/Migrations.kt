@@ -37,5 +37,16 @@ object Migrations {
             }
         }
 
-    val ALL: Array<Migration> = arrayOf(M_4_5)
+    /** v6: anime cards, one row per recognised title. */
+    val M_5_6 =
+        object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `anime_card` (`title` TEXT NOT NULL, " +
+                        "`correctCount` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`title`))",
+                )
+            }
+        }
+
+    val ALL: Array<Migration> = arrayOf(M_4_5, M_5_6)
 }

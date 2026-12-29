@@ -560,6 +560,36 @@ object MangaIcons {
             }
         }
 
+    /** Two trading cards, one behind the other. */
+    val Cards: ImageVector =
+        build("Cards") {
+            stroke {
+                moveTo(9f, 7f)
+                lineTo(20f, 7f)
+                lineTo(20f, 21f)
+                lineTo(9f, 21f)
+                close()
+                moveTo(5f, 17f)
+                lineTo(4f, 3f)
+                lineTo(15f, 3f)
+            }
+        }
+
+    val Lock: ImageVector =
+        build("Lock") {
+            stroke {
+                moveTo(5f, 11f)
+                lineTo(19f, 11f)
+                lineTo(19f, 21f)
+                lineTo(5f, 21f)
+                close()
+                moveTo(8f, 11f)
+                lineTo(8f, 7.5f)
+                curveTo(8f, 2f, 16f, 2f, 16f, 7.5f)
+                lineTo(16f, 11f)
+            }
+        }
+
     val HeartEmpty: ImageVector =
         build("HeartEmpty") {
             stroke {
@@ -593,4 +623,5 @@ val AchievementId.icon: ImageVector
             AchievementId.Lightning -> MangaIcons.Lightning
             AchievementId.ConnoisseurFinish -> MangaIcons.Sunglasses
             AchievementId.FirstWin -> MangaIcons.Medal
+            AchievementId.FirstCard, AchievementId.Cards10, AchievementId.Cards50, AchievementId.Found100 -> MangaIcons.Cards
         }

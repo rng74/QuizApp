@@ -73,7 +73,7 @@ private fun String?.isRootTab(): Boolean = this in ROOT_ROUTES
 /** Pushed screens get the scaffold's back+title bar (no bottom nav). */
 private fun String?.isPushed(): Boolean =
     this == Routes.SETTINGS || this == Routes.SHOP ||
-        this == Routes.NOTIFICATIONS || this == Routes.FRIENDS
+        this == Routes.NOTIFICATIONS || this == Routes.FRIENDS || this == Routes.COLLECTION
 
 private fun String?.pushedTitle(): String =
     when (this) {
@@ -81,6 +81,7 @@ private fun String?.pushedTitle(): String =
         Routes.SHOP -> "МАГАЗИН ПОДСКАЗОК"
         Routes.NOTIFICATIONS -> "УВЕДОМЛЕНИЯ"
         Routes.FRIENDS -> "ДРУЗЬЯ"
+        Routes.COLLECTION -> "КАРТОЧКИ"
         else -> ""
     }
 
