@@ -41,6 +41,28 @@ ALIASES = {
     "Youkai Apato no Yuuga na Nichijou": "Youkai Apartment no Yuuga na Nichijou",
     "Pretear": "Shin Shirayuki-hime Densetsu Pretear",
     "Da Capo": "D.C.: Da Capo",
+    "Sasaki to P-chan": "Sasaki to Pii-chan",
+    "Jigoku Sensei Nube": "Jigoku Sensei Nube (2025)",
+    "Guimi Zhi Zhu": "Guimi Zhi Zhu: Xiaochou Pian",
+    "Danjo no Yuujou wa Seiritsu Suru": "Danjo no Yuujou wa Seiritsu suru? (Iya, Shinai!!)",
+    "Tensei shitara Dragon no Tamago datta: Saikyou Igai Mezasa Nee": "Tensei shitara Dragon no Tamago datta",
+    "Nijusseiki Denki Mokuroku": "Nijusseiki Denki Mokuroku: Eureka Evrika",
+    "Toukutsu-Ou": "Dogulwang",
+    "Twisted-Wonderland": "Disney Twisted-Wonderland The Animation: Episode of Heartslabyul",
+    "Kono Koi de Hanaji wo Tomete": "Wuliao Jiu Wanjie",
+    "Hasan Fugou: The Richest Man in the Game": "Kui Cheng Shoufu Cong Youxi Kaishi",
+    "Ryuzoku": "Long Zu",
+    "Takkyuu Shoujo - Senkou no Kanata e": "Baise Shandian",
+    "Boku to Roboco": "Boku to Roboko Movie",
+    "Juuou Bushin Dandivine": "Juuou Mujin Dandivine",
+    "Battle Spirits Re: Zekkai no Kuu": "Battle Spirits [Re] Zekkai no Kuu",
+    "High School! Kimengumi": "High School! Kimengumi (2026)",
+    "Shinkansen Henkei Robo Shinkalion: Change the World": "Shinkalion: Change the World",
+    "SutoPuri: Hajimari no Monogatari - Strawberry School Festival!!!":
+        "SutoPuri Movie: Hajimari no Monogatari - Strawberry School Festival!!!",
+    "Rabbits Kingdom": "Rabbits Kingdom the Movie",
+    "Ateuma Chara no Kuse Shite, Supadari Ouji ni Chouai Sarete Imasu.":
+        "Ateuma Chara no Kuse shite, Super Darling Ouji ni Chouai sareteimasu.",
 }
 
 
@@ -140,7 +162,7 @@ def main():
     series = [(watched(row), t, titles[t]["title_orig"], row["name"]) for t, (how, row) in found.items() if how == "series"]
     for count, title, original, name in sorted(series, reverse=True):
         print(f"  {count:>7}  {title} | {original} -> {name}")
-    print("\nNot found, best rated first:")
+    print("\nNot found, they keep their popularity, best rated first:")
     for _, title in sorted(((titles[t]["rating"], t) for t, (how, _) in found.items() if how is None), reverse=True):
         print(f"  {title} | {titles[title]['title_orig']}")
 
@@ -148,7 +170,8 @@ def main():
         return
     for track in tracks:
         row = found[track["title_ru"]][1]
-        track["popularity"] = watched(row) if row else 0
+        # The list has only the most watched titles; add_titles.py finds rarer ones by name, so keep those.
+        track["popularity"] = watched(row) if row else track.get("popularity", 0)
     with open(INFO, "w", encoding="utf-8", newline="\r\n") as file:
         json.dump(tracks, file, ensure_ascii=False, indent=2)
 
