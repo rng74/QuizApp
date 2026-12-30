@@ -199,7 +199,7 @@ Upload in this order. The first two do most of the work.
 7. `7_share.png`: Похвастайся результатом
 
 Changed since 6.1: pictures 1, 2, 3 and 6, the feature graphic, the full description and "What's new".
-Nothing of this is in Play Console yet. Send it for review together with the 6.2 bundle.
+Sent for review on 2026-12-30 together with bundle 8 (6.2), rollout 100 %.
 
 The quiz shots are taken with posters turned off in Settings, on purpose: anime artwork on the
 store page is not ours to show. For the same reason the cards shot has only closed cards, whose
