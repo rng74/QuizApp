@@ -24,8 +24,9 @@ Android Studio (Build > Generate Signed App Bundle). Never ask for the key passw
 ## 3. Pictures
 
 1. Capture the screens in `store/source/` (see `emulator-qa`, size 1080x1920): `quiz`, `answer`, `daily`,
-   `duel`, `home`, `share`. Turn «Постеры аниме» off in Settings first: the store page shows only our own design.
-   Pick a question with well-known titles and a correct answer.
+   `duel`, `home`, `share`, `cards`. `StoreScreenshotTest` makes `cards` (1080x1920) and `home` (1080x2400). Turn «Постеры аниме» off in Settings first: the store page shows only our own design.
+   Pick a question with well-known titles and a correct answer. On `cards` show only closed cards at 1 of 3:
+   at 2 of 3 the poster is already recognisable.
 2. Headlines and colours are in `tools/store_images.py`. Build everything:
    `python tools/store_images.py --sheet <temp folder>/sheet.png`.
 3. Look at the sheet: cut text, empty areas, old design.

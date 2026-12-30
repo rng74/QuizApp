@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
+import kz.yers.quiz.data.local.dao.AnimeCardDao
 import kz.yers.quiz.data.local.dao.FriendDao
 import kz.yers.quiz.data.local.dao.NotificationDao
 import kz.yers.quiz.data.local.dao.RunHistoryDao
@@ -16,6 +17,7 @@ import kz.yers.quiz.data.local.entity.FriendEntity
 import kz.yers.quiz.data.local.entity.NotificationEntity
 import kz.yers.quiz.data.local.entity.RunHistoryEntity
 import kz.yers.quiz.data.prefs.UserPrefs
+import kz.yers.quiz.model.AnimeCard
 import kz.yers.quiz.model.AppState
 import kz.yers.quiz.model.GameMode
 import org.junit.Rule
@@ -141,7 +143,17 @@ class StoreScreenshotTest {
         Thread.sleep(400)
         capture("08_settings")
 
-        // 10. Quiz in progress — best-effort: starting a quiz triggers a network
+        // 10. Anime cards. Only closed ones fit on the first screen, and their posters are blurred
+        //     beyond recognition: anime artwork on the store page is not ours to show.
+        // It does not open on top of Settings, so go through the menu.
+        runOnMain { composeRule.activity.viewModel.backToMenu() }
+        composeRule.waitForIdle()
+        runOnMain { composeRule.activity.viewModel.openCollection() }
+        composeRule.waitForIdle()
+        Thread.sleep(4_000) // posters load from the network.
+        capture("10_cards")
+
+        // 11. Quiz in progress — best-effort: starting a quiz triggers a network
         //     load of the question pool and an ExoPlayer track. Allow several
         //     seconds for the poster to start blurring and the timer to begin.
         runOnMain { composeRule.activity.viewModel.backToMenu() }
@@ -185,6 +197,13 @@ class StoreScreenshotTest {
 
     companion object {
         private const val TAG = "StoreScreenshotTest"
+        private val CLOSED_CARDS =
+            listOf(
+                "Тетрадь Смерти", "Токийский гуль", "Блич", "Дандадан", "Евангелион",
+                "Магическая битва", "Хвост Феи", "Семья шпиона", "Человек-бензопила", "Башня Бога", "Доктор Стоун",
+            )
+        private val OPEN_CARDS =
+            listOf("Стальной алхимик", "Мастера меча онлайн", "Ванпанчмен", "Ковбой Бибоп", "Дюрарара!!", "91 день")
     }
 
     /**
@@ -199,6 +218,7 @@ class StoreScreenshotTest {
             val runHistoryDao: RunHistoryDao = koin.get()
             val friendDao: FriendDao = koin.get()
             val notificationDao: NotificationDao = koin.get()
+            val animeCardDao: AnimeCardDao = koin.get()
 
             runBlocking {
                 userPrefs.setUserName("Yers")
@@ -228,6 +248,10 @@ class StoreScreenshotTest {
                         ),
                     )
                 }
+
+                // The cards on screen are closed (one right answer); the open ones are below them.
+                CLOSED_CARDS.forEach { animeCardDao.addGuess(it) }
+                OPEN_CARDS.forEach { title -> repeat(AnimeCard.GOAL) { animeCardDao.addGuess(title) } }
 
                 // A friend so the Friends button has something to point at.
                 friendDao.upsert(FriendEntity(uid = "demo-friend-uid-1", name = "Akira"))

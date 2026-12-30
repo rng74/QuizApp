@@ -1,6 +1,6 @@
-# Google Play Store Listing — kz.yers.quiz v6.1
+# Google Play Store Listing — kz.yers.quiz v6.2
 
-For **versionCode 7 / versionName "6.1"**. App is Russian-only by design,
+For **versionCode 8 / versionName "6.2"**. App is Russian-only by design,
 so default locale = `ru-RU`. Optional English fallback included below for users
 whose device locale doesn't match `ru` (US users see this on the web Play Store).
 
@@ -30,13 +30,13 @@ Map this document 1-to-1 to:
 
 ## 3 · Full description  (Play Console: "Full description", max 4000 chars)
 
-Plain text, copy as is. Every claim below was checked against the 6.1 code and
-`info.json` (15 426 tracks, 2 550 titles).
+Plain text, copy as is. Every claim below was checked against the 6.2 code and
+`info.json` (17 580 tracks, 3 053 titles).
 
 ```
 Включается трек из аниме. У тебя 10 секунд и 4 варианта ответа. Узнаешь, откуда он?
 
-«Угадай аниме по саундтреку» — это музыкальный квиз по опенингам, эндингам и другим трекам из аниме. В базе больше 15 000 треков из 2500 аниме: от хитов до того, что помнят единицы.
+«Угадай аниме по саундтреку» — это музыкальный квиз по опенингам, эндингам и другим трекам из аниме. В базе больше 17 000 треков из 3000 аниме: от хитов и новинок до того, что помнят единицы.
 
 КАК ИГРАТЬ
 Слушай трек и выбирай аниме. Чем быстрее ответишь, тем больше очков. После ответа игра покажет, из какого аниме был трек и как он называется.
@@ -47,6 +47,9 @@ Plain text, copy as is. Every claim below was checked against the 6.1 code and
 • Рандом: любой трек из базы
 • Шарю: редкие аниме для знатоков
 В «Изи» и «Норм» игра начинается с хитов и постепенно становится сложнее. В каждом режиме свой рекорд и три жизни на игру.
+
+КАРТОЧКИ АНИМЕ
+Узнал аниме, и у тебя появилась его карточка с размытым постером. Узнай это аниме 3 раза, и постер откроется. Карточки бывают обычные, редкие, эпические и легендарные.
 
 ДНЕВНОЙ ВЫЗОВ
 Каждый день 5 новых треков, одинаковых для всех игроков. Очки двойные, попытка одна. Играй каждый день: за каждые 7 дней подряд получишь 50 монет.
@@ -74,20 +77,18 @@ Plain text, copy as is. Every claim below was checked against the 6.1 code and
 
 ---
 
-## 4 · Release notes / "What's new" for v6.1  (max 500 chars)
+## 4 · Release notes / "What's new" for v6.2  (max 500 chars)
 
 Play Console: **Releases → Production → Edit release → "Release notes"** (per
 locale). Russian:
 
 ```
-• Новый подбор: в «Изи» и «Норм» теперь самые известные аниме, а игра начинается с хитов
-• Новый дизайн: крупные ответы и понятная главная
-• Если трек не загрузился, жизнь больше не отнимается
-• Таймер останавливается, когда приложение свёрнуто
-• Выбери имя для топа и дуэлей
-• В приглашениях для друзей теперь есть ссылка на игру
-• Дневной вызов: исправлены серия и подсчёт попыток
-• Игра удобнее на маленьких экранах и с крупным шрифтом
+• Карточки аниме: узнал аниме, и у тебя его карточка. Узнай его 3 раза, и постер откроется
+• 500 новых аниме и 2000 треков, среди них хиты 2024–2026 годов
+• Подсказки теперь прямо на постере, а «Буква» видна крупно в центре
+• Незакрытые карточки чаще попадаются в игре
+• Вечером напомним, какую карточку осталось открыть
+• 4 новых достижения
 ```
 
 ---
@@ -130,6 +131,9 @@ of 10 tracks. Compare scores. No account, no signup.
 FRIENDS + LEADERBOARD
 Add friends by code, see their best scores next to yours. Global top-30.
 
+ANIME CARDS
+Every anime you recognise gives you its card. Recognise it 3 times to open the poster.
+
 HINTS, COINS, ADS
 50/50, reveal letter, skip — buy with coins or watch a short rewarded ad.
 
@@ -152,8 +156,8 @@ screenshots and the feature graphic from the raw captures in `store/source/`.
 | Field | Required? | Spec | Current state |
 |---|---|---|---|
 | **App icon** | required | 512×512 PNG, 32-bit, no alpha (web Play Store icon — separate from launcher) | ✅ Live on the store page. |
-| **Feature graphic** | required | 1024×500 PNG/JPG, no transparency | ✅ Ready for 6.1: `store/feature_graphic.png`. |
-| **Phone screenshots** | required (≥ 2, max 8) | 9:16 or 16:9, each side 320-3840px | ✅ Ready for 6.1 in `store/screenshots/`, see section 7. |
+| **Feature graphic** | required | 1024×500 PNG/JPG, no transparency | ✅ Ready for 6.2: `store/feature_graphic.png`. |
+| **Phone screenshots** | required (≥ 2, max 8) | 9:16 or 16:9, each side 320-3840px | ✅ Ready for 6.2 in `store/screenshots/`, see section 7. |
 | **7" tablet screenshots** | optional | 16:9 to 9:16, short edge 320-3840px | Skip unless you want broader Play Console favorability. |
 | **10" tablet screenshots** | optional | same | Skip — app isn't tablet-adaptive yet. |
 | **Promo video** | optional | YouTube URL | Skip. |
@@ -188,16 +192,18 @@ Upload in this order. The first two do most of the work.
 
 1. `1_quiz.png`: Угадай аниме по треку
 2. `2_answer.png`: Узнай, что играло
-3. `3_daily.png`: Каждый день 5 новых треков
-4. `4_duel.png`: Дуэль с другом по коду
-5. `5_modes.png`: 4 режима, от хитов до редких
-6. `6_share.png`: Похвастайся результатом
+3. `3_cards.png`: Собирай карточки аниме (new in 6.2)
+4. `4_daily.png`: Каждый день 5 новых треков
+5. `5_duel.png`: Дуэль с другом по коду
+6. `6_modes.png`: 4 режима, от хитов до редких
+7. `7_share.png`: Похвастайся результатом
 
-Texts, screenshots and the feature graphic were saved as a draft in Play Console on 2026-12-23.
-Send the draft for review together with the 6.1 bundle.
+Changed since 6.1: pictures 1, 2, 3 and 6, the feature graphic, the full description and "What's new".
+Nothing of this is in Play Console yet. Send it for review together with the 6.2 bundle.
 
 The quiz shots are taken with posters turned off in Settings, on purpose: anime artwork on the
-store page is not ours to show.
+store page is not ours to show. For the same reason the cards shot has only closed cards, whose
+posters are blurred. `StoreScreenshotTest` seeds and captures it (1080x1920) and the home screen (1080x2400).
 
 ---
 
@@ -265,7 +271,7 @@ audio recordings, files.
 1. **Promote a closed test track first.** Internal testing (up to 100 testers
    by email) → Closed testing → Production. Each track lets you catch a
    region-specific bug before the public rollout.
-2. **Rollout.** 6.1 goes to 100 % at once: it changes the track selection, so 6.0 and 6.1 players get
+2. **Rollout.** 6.2 goes to 100 % at once: it changes the catalog, so 6.1 and 6.2 players get
    different daily and duel tracks. For releases that leave the selection alone, start at 20 %.
 3. **Run pre-launch report.** Play Console auto-runs your APK on a fleet of
    real devices. It will catch the A03-class memory issues we've been chasing

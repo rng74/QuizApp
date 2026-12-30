@@ -26,10 +26,11 @@ INK = "#0A0A0A"
 SHOTS = [
     ("1_quiz", "quiz", "#FE9400", INK, "УГАДАЙ АНИМЕ<br>ПО ТРЕКУ", "10 секунд и 4 варианта ответа", (124, 832, 1470), 0),
     ("2_answer", "answer", "#2E9E5B", "#FFFFFF", "УЗНАЙ,<br>ЧТО ИГРАЛО", "Аниме и название песни сразу после ответа", (124, 832, 1470), 0),
-    ("3_daily", "daily", "#FFD35B", INK, "КАЖДЫЙ ДЕНЬ<br>5 НОВЫХ ТРЕКОВ", "Одинаковые для всех, очки двойные", (84, 912, 1542), 0),
-    ("4_duel", "duel", "#7B3AFF", "#FFFFFF", "ДУЭЛЬ С ДРУГОМ<br>ПО КОДУ", "10 одинаковых треков на двоих", (84, 912, 1542), 0),
-    ("5_modes", "home", "#006AFE", "#FFFFFF", "4 РЕЖИМА:<br>ОТ ХИТОВ ДО РЕДКИХ", "У каждого режима свой рекорд", (84, 912, 1542), 0),
-    ("6_share", "share", "#FE9400", INK, "ПОХВАСТАЙСЯ<br>РЕЗУЛЬТАТОМ", "Картинкой или текстом", (104, 872, 1206), 350),
+    ("3_cards", "cards", "#D92B2B", "#FFFFFF", "СОБИРАЙ<br>КАРТОЧКИ АНИМЕ", "Узнай аниме 3 раза, и постер откроется", (124, 832, 1470), 0),
+    ("4_daily", "daily", "#FFD35B", INK, "КАЖДЫЙ ДЕНЬ<br>5 НОВЫХ ТРЕКОВ", "Одинаковые для всех, очки двойные", (84, 912, 1542), 0),
+    ("5_duel", "duel", "#7B3AFF", "#FFFFFF", "ДУЭЛЬ С ДРУГОМ<br>ПО КОДУ", "10 одинаковых треков на двоих", (84, 912, 1542), 0),
+    ("6_modes", "home", "#006AFE", "#FFFFFF", "4 РЕЖИМА:<br>ОТ ХИТОВ ДО РЕДКИХ", "У каждого режима свой рекорд", (104, 872, 1542), 0),
+    ("7_share", "share", "#FE9400", INK, "ПОХВАСТАЙСЯ<br>РЕЗУЛЬТАТОМ", "Картинкой или текстом", (104, 872, 1206), 350),
 ]
 
 HEAD = f"<!DOCTYPE html><meta charset=utf-8><style>@font-face{{font-family:R;src:url({FONT.as_uri()})}}*{{margin:0;box-sizing:border-box}}"
@@ -104,7 +105,7 @@ def main():
         if args.sheet:
             images = "".join(f'<img src="{(OUT / (s[0] + ".png")).as_uri()}">' for s in SHOTS)
             style = "<!DOCTYPE html><style>*{margin:0}body{background:#888;display:flex;gap:16px;padding:8px}img{height:960px}</style>"
-            render(chrome, work, "sheet", style + images, 3340, 976, args.sheet.resolve())
+            render(chrome, work, "sheet", style + images, 16 + 556 * len(SHOTS), 976, args.sheet.resolve())
 
 
 if __name__ == "__main__":
