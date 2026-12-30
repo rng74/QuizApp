@@ -52,7 +52,7 @@ RUSSIAN = {
     "Shirobuta Kizoku desu ga Zense no Kioku ga Haeta node Hiyoko na Otouto Sodatemasu":
         "Хотя я всего лишь аристократ с лишним весом, я смогу вырастить младшего брата",
     "Hazure Skill Kinomi Master: Skill no Mi Tabetara Shinu wo Mugen ni Taberareru You ni Natta Ken ni Tsuite":
-        "Парадоксальный навык Мастер фруктов",
+        "Парадоксальный навык «Мастер фруктов»",
     "Shinja Zero no Megami-sama to Hajimeru Isekai Kouryaku":
         "Прохождение параллельного мира вместе с богиней, у которой нет последователей",
     "Hell Mode: Yarikomizuki no Gamer wa Hai Settei no Isekai de Musou Suru": "Адский режим",
@@ -60,6 +60,36 @@ RUSSIAN = {
         "Аккуратная и симпатичная девочка в моей новой школе — подруга детства",
     "Kanpeki Sugite Kawaige ga Nai to Konyaku Haki sareta Seijo wa Ringoku ni Urareru":
         "Соседнему королевству продали святую, которая стала слишком совершенной",
+    "Koko wa Ore ni Makasete Saki ni Ike to Itte kara 10-nen ga Tattara Densetsu ni Natteita.":
+        "Прошло десять лет с момента, как я сказал «Оставьте это на меня и уходите» и стал легендой",
+    "Kimi wo Koisuru Ki wa Nai to Itta Jiki Koushaku-sama ga Nazeka Dekiai Shitekimasu":
+        "Следующий герцог, который скажет: «Я не хочу любить тебя», будет любить тебя по какой-то причине",
+    "Megami Isekai Tensei Nani ni Naritai desu ka Ore Yuusha no Rokkotsu de":
+        "Богиня: «Кем хочешь переродиться в другом мире?» — Я: «Ребром героя!»",
+    "Fuguushoku Kanteishi ga Jitsu wa Saikyou Datta": "Худшая работа «оценщика» оказалась самой сильной",
+    "Sentai Daishikkaku": "Боевой отряд «Полный провал»",
+    "Grow Up Show: Himawari no Circus-dan": "Шоу для взрослых: Цирк «Подсолнух»",
+    "Tasokare Hotel": "Отель «Тасокарэ»",
+    "Kabushikigaisha Magi-Lumiere": "Компания «Маги-Люмьер»",
+    "Gekijouban Project Sekai: Kowareta Sekai to Utaenai Miku": "Проект «Мир»: Сломанный мир и непоющая Мику",
+    "Seihantai na Kimi to Boku": "Ты и я — полные противоположности",
+    "Kimi wa Meido-sama.": "Ты — горничная",
+    "Senpai wa Otokonoko": "Моя сэмпай — парень?",
+    "Saikyou no Shokugyou wa Yuusha demo Kenja demo Naku Kanteishi Kari Rashii desu yo":
+        "Похоже, сильнейшая профессия — это не герой или мудрец, а временный инспектор?",
+    "Mezametara Saikyou Soubi to Uchuusenmochi Datta node, Ikkodate Mezashite Youhei toshite Jiyuu ni Ikitai":
+        "Я очнулся, будучи пилотом сильнейшего космического корабля, а потому решил стать межгалактическим наёмником",
+    "Isekai Yururi Kikou: Kosodate Shinagara Boukensha Shimasu":
+        "Приключения в другом мире: Воспитывать детей, будучи авантюристом",
+    "Mouse Cursor de Genjitsu wo Sousa Dekiru You ni Natta node, Onna no Ko wo Ippai Click Shimaasu":
+        "С помощью курсора мыши я могу управлять реальностью, так что теперь буду кликать девушек по полной!",
+    "Futari Solo Camp": "Соло-кемпинг на двоих",
+    "2.5-jigen no Ririsa": "Соблазн 2,5-мерного измерения",
+    "Dead Dead Demon's Dededede Destruction": "Мёртвые-мёртвые демоны",
+    "Oomuro-ke Dear Sisters": "Сёстры Омуро",
+    "Kujima Utaeba Ie Hororo": "Дом, в котором щебечет Кудзима",
+    "Clevatess": "Клеватесс: Король демонических зверей, младенец и герой-нежить",
+    "Beyblade X": "Бейблэйд Икс",
 }
 
 
